@@ -1044,175 +1044,178 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
           )}
         </aside>
         <section
-          className="panel relative h-[clamp(18rem,calc(100dvh-9rem),125vw)] w-full overflow-hidden p-0! lg:h-full"
+          className="panel relative flex h-[clamp(18rem,calc(100dvh-9rem),calc(125vw+5.5rem))] w-full flex-col overflow-hidden p-0! lg:h-full"
           data-tutorial="board"
           data-play-column="board"
           aria-label={map === 'dungeon' ? 'Dungeon map' : 'Island map'}
         >
-          <div className="absolute top-2 left-2 z-10 flex gap-1.5">
-            <button className={`btn px-3! py-1! text-sm ${map === 'island' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'island'} onClick={() => setMap('island')}>
+          {/* Map controls and turn steps sit in their own bar above the board, so they never cover the art. */}
+          <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#1d2440]/10 bg-[#fffaf0] px-2 py-1.5" data-map-toolbar>
+            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${map === 'island' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'island'} onClick={() => setMap('island')}>
               <MapIcon size={14} aria-hidden="true" /> Island
             </button>
-            <button className={`btn px-3! py-1! text-sm ${map === 'dungeon' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'dungeon'} onClick={() => setMap('dungeon')}>
+            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${map === 'dungeon' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'dungeon'} onClick={() => setMap('dungeon')}>
               Dungeon
             </button>
-            <button className="btn btn-ghost bg-white/90! px-3! py-1! text-sm" onClick={() => setGuideOpen(true)}>
-              <Compass size={14} aria-hidden="true" /> Legend
+            <button className="btn btn-ghost bg-white/90! px-2.5! py-1! text-sm sm:px-3!" onClick={() => setGuideOpen(true)}>
+              <Compass size={14} aria-hidden="true" /> <span className="max-sm:sr-only">Legend</span>
             </button>
             <button
-              className="btn btn-ghost bg-white/90! px-3! py-1! text-sm"
+              className="btn btn-ghost bg-white/90! px-2.5! py-1! text-sm sm:px-3!"
               onClick={() => update({ mapMode: mapMode === 'simple' ? 'complex' : 'simple' })}
               title={mapMode === 'simple' ? 'Switch to the detailed map (same board, same rules)' : 'Switch to the simple map (same board, same rules)'}
               aria-label={mapMode === 'simple' ? 'Map style: Simple. Switch to Detailed' : 'Map style: Detailed. Switch to Simple'}
               data-map-mode-toggle={mapMode}
             >
-              <Layers size={14} aria-hidden="true" /> {mapMode === 'simple' ? 'Simple' : 'Detailed'}
+              <Layers size={14} aria-hidden="true" /> <span className="max-sm:sr-only">{mapMode === 'simple' ? 'Simple' : 'Detailed'}</span>
             </button>
+            {myTurn && mode !== 'tutorial' && !idleHint && !recap && !view.battle && (
+              <div className="max-w-full min-w-0 sm:ml-auto">
+                <TurnSteps step={!view.turn.moveDone ? 'roll' : !view.turn.adventureDone ? 'card' : 'end'} cardDone={view.turn.adventureDone} />
+              </div>
+            )}
           </div>
-          <GameBoard
-            view={view}
-            markerStyle={settings.markers ?? 'minimal'}
-            mapMode={mapMode}
-            describeNode={(id) => {
-              const n = getBoard(view.boardId).nodes[id];
-              return n ? locationTip(n, view) : '';
-            }}
-            map={map}
-            me={me}
-            movable={movable}
-            plan={boardPlan}
-            targets={targets}
-            coach={coach}
-            effects={effects}
-            onEffectDismiss={dismissEffect}
-            strikes={strikes}
-            invalid={invalid}
-            reduced={reducedMotion}
-            fast={fast}
-            resetKey={0}
-            onPiece={onPiece}
-            onNode={onNode}
-            onEdge={onEdge}
-            onConfirm={() => plan?.choice && void tryCommit(plan.characterId, plan.choice.path)}
-            onDragStart={onDragStart}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            onCrowd={setCrowd}
-            onExplain={(text) => setInspect({ kind: 'text', id: text })}
-            onMarker={(_id, text) => setInspect({ kind: 'text', id: text })}
-            royal={{ playSeat, inspect: true, explainSeat, reachNodes: royalReach }}
-            edgePreview={edgePick && edgePick.cardId === cardId ? { edgeId: edgePick.edgeId, change: edgePick.change, label: edgePick.label } : null}
-            onConfirmEdge={confirmEdge}
-            onCancelEdge={() => setEdgePick(null)}
-            fireTarget={fireChoice ? fireTarget : null}
-            fireCircle={fireRing}
-            actionNodes={actionNodes}
-            platesDone={focusChar?.plates ?? null}
-          />
-          {dragging && <div className="sr-only">Dragging</div>}
-          <EventCard view={view} reduced={reducedMotion} />
-          {myTurn && mode !== 'tutorial' && !idleHint && !recap && !view.battle && (
-            <div className="pointer-events-none absolute top-12 left-2 z-10 max-w-[calc(100%-1rem)] xl:top-2 xl:left-[58%] xl:-translate-x-1/2">
-              <TurnSteps step={!view.turn.moveDone ? 'roll' : !view.turn.adventureDone ? 'card' : 'end'} cardDone={view.turn.adventureDone} />
-            </div>
-          )}
-          {idleHint && !recap && (
-            <div className="absolute top-2 left-1/2 z-20 flex w-[min(92%,26rem)] -translate-x-1/2 items-start gap-2 rounded-2xl border-2 border-[#f2a11a] bg-[#fffaf0]/95 p-2.5 text-[#1d2440] shadow-lg" role="status" data-idle-hint={idleStage ?? ''}>
-              <Hourglass size={16} className="mt-0.5 shrink-0 text-[#c27a0e]" aria-hidden="true" />
-              <p className="min-w-0 flex-1 text-sm leading-snug font-semibold">{idleHint}</p>
-              {idleStage === 'adventure' && (
-                <button className="btn btn-primary min-h-9 shrink-0 text-xs" disabled={busy} onClick={() => void run({ type: 'skipAdventure' })} data-idle-end-turn>
-                  End turn
-                </button>
-              )}
-              <button type="button" className="btn btn-ghost icon-btn min-h-8! min-w-8! shrink-0" aria-label="Dismiss hint" onClick={() => setIdle((x) => ({ ...x, dismissed: true }))}>
-                <X size={14} />
-              </button>
-            </div>
-          )}
-          {recap && (
-            <div className="absolute top-2 left-1/2 z-20 w-[min(92%,26rem)] -translate-x-1/2 rounded-2xl border border-white/30 bg-[#1d2440]/88 p-2.5 text-white shadow-lg" role="status" data-recap>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold tracking-wide uppercase">Welcome back · recent events</span>
-                <button type="button" className="btn btn-ghost icon-btn min-h-8! min-w-8! bg-white/10! text-white!" aria-label="Close recap" onClick={() => setRecap(null)}>
+          <div className="relative min-h-0 flex-1" data-board-area>
+            <GameBoard
+              view={view}
+              markerStyle={settings.markers ?? 'minimal'}
+              mapMode={mapMode}
+              describeNode={(id) => {
+                const n = getBoard(view.boardId).nodes[id];
+                return n ? locationTip(n, view) : '';
+              }}
+              map={map}
+              me={me}
+              movable={movable}
+              plan={boardPlan}
+              targets={targets}
+              coach={coach}
+              effects={effects}
+              onEffectDismiss={dismissEffect}
+              strikes={strikes}
+              invalid={invalid}
+              reduced={reducedMotion}
+              fast={fast}
+              resetKey={0}
+              onPiece={onPiece}
+              onNode={onNode}
+              onEdge={onEdge}
+              onConfirm={() => plan?.choice && void tryCommit(plan.characterId, plan.choice.path)}
+              onDragStart={onDragStart}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
+              onCrowd={setCrowd}
+              onExplain={(text) => setInspect({ kind: 'text', id: text })}
+              onMarker={(_id, text) => setInspect({ kind: 'text', id: text })}
+              royal={{ playSeat, inspect: true, explainSeat, reachNodes: royalReach }}
+              edgePreview={edgePick && edgePick.cardId === cardId ? { edgeId: edgePick.edgeId, change: edgePick.change, label: edgePick.label } : null}
+              onConfirmEdge={confirmEdge}
+              onCancelEdge={() => setEdgePick(null)}
+              fireTarget={fireChoice ? fireTarget : null}
+              fireCircle={fireRing}
+              actionNodes={actionNodes}
+              platesDone={focusChar?.plates ?? null}
+            />
+            {dragging && <div className="sr-only">Dragging</div>}
+            <EventCard view={view} reduced={reducedMotion} />
+            {idleHint && !recap && (
+              <div className="absolute top-2 left-1/2 z-20 flex w-[min(92%,26rem)] -translate-x-1/2 items-start gap-2 rounded-2xl border-2 border-[#f2a11a] bg-[#fffaf0]/95 p-2.5 text-[#1d2440] shadow-lg" role="status" data-idle-hint={idleStage ?? ''}>
+                <Hourglass size={16} className="mt-0.5 shrink-0 text-[#c27a0e]" aria-hidden="true" />
+                <p className="min-w-0 flex-1 text-sm leading-snug font-semibold">{idleHint}</p>
+                {idleStage === 'adventure' && (
+                  <button className="btn btn-primary min-h-9 shrink-0 text-xs" disabled={busy} onClick={() => void run({ type: 'skipAdventure' })} data-idle-end-turn>
+                    End turn
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost icon-btn min-h-8! min-w-8! shrink-0" aria-label="Dismiss hint" onClick={() => setIdle((x) => ({ ...x, dismissed: true }))}>
                   <X size={14} />
                 </button>
               </div>
-              <ul className="list-disc space-y-0.5 pl-4 text-xs leading-snug">
-                {recap.map((l, i) => (
-                  <li key={i}>{l}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <BannerView banner={banners[0] ?? null} reduced={reducedMotion} />
-          {(inspectedChar || inspectedNode || inspect?.kind === 'text') && (
-            <div className="absolute bottom-2 left-2 z-10 max-w-[min(22rem,calc(100%-4.5rem))] rounded-2xl bg-white/95 p-3 shadow-lg" role="region" aria-label="Details">
-              <div className="flex items-start gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {inspectedChar && <img src={portrait(view.players.find((p) => p.id === inspectedChar.owner)!.seat, inspectedChar.kind)} alt="" className="h-14 w-12 shrink-0 object-contain" />}
-                <div className="min-w-0 flex-1">
-                  {inspectedChar ? (
-                    <>
-                      <div className="font-display font-bold">{label(inspectedChar)}</div>
-                      <div className="text-xs text-[#6a3fd0]">{CHARACTER_INFO[inspectedChar.kind].abilityName}</div>
-                      <p className="mt-1 text-sm leading-snug">{CHARACTER_INFO[inspectedChar.kind].ability}</p>
-                      <p className="mt-1 text-xs text-[#4a5374]">
-                        At {nodeName(view.boardId, inspectedChar.node)} · plates {plateLine(view, inspectedChar)}
-                        {(() => {
-                          const gs = gemsOf(view, inspectedChar);
-                          return gs.length ? ` · carrying ${gemList(gs.map((g) => g.kind))} — bank at the gate` : '';
-                        })()}
-                      </p>
-                      {protectionLabel(view, inspectedChar) && <p className="text-xs font-bold text-[#173e8c]" data-protection-label>{protectionLabel(view, inspectedChar)}</p>}
-                      {inspectedChar.shield && <p className="text-xs text-[#173e8c]">{STATUS_INFO.shield}</p>}
-                      {inspectedChar.guarded && <p className="text-xs text-[#173e8c]">{STATUS_INFO.guarded}</p>}
-                      {inspectedChar.immune && <p className="text-xs text-[#5a3d00]">{STATUS_INFO.immune}</p>}
-                      {companion?.id === inspectedChar.id && <p className="text-xs text-[#a3300b]">{STATUS_INFO.companion}</p>}
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm leading-snug">{inspectedNode ? locationTip(inspectedNode, view) : inspect?.id}</p>
-                      {inspectedNode && mayAdventure && (
-                        <div className="mt-1.5 flex flex-wrap gap-1.5" data-landmark-actions>
-                          {options
-                            .filter((o) => o.action.type !== 'dragonFire' && view.characters[o.characterId]?.node === inspectedNode.id)
-                            .map((o) => (
-                              <button
-                                key={o.label}
-                                className="btn btn-green min-h-11 text-sm"
-                                disabled={busy}
-                                title={o.detail}
-                                onClick={() => {
-                                  setInspect(null);
-                                  void run(o.mayDraw && o.action.type === 'dig' ? { ...o.action, discardCardId: discardId } : o.action);
-                                }}
-                              >
-                                {o.label}
-                              </button>
-                            ))}
-                        </div>
-                      )}
-                    </>
-                  )}
+            )}
+            {recap && (
+              <div className="absolute top-2 left-1/2 z-20 w-[min(92%,26rem)] -translate-x-1/2 rounded-2xl border border-white/30 bg-[#1d2440]/88 p-2.5 text-white shadow-lg" role="status" data-recap>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold tracking-wide uppercase">Welcome back · recent events</span>
+                  <button type="button" className="btn btn-ghost icon-btn min-h-8! min-w-8! bg-white/10! text-white!" aria-label="Close recap" onClick={() => setRecap(null)}>
+                    <X size={14} />
+                  </button>
                 </div>
-                <button className="btn btn-ghost icon-btn" aria-label="Close details" onClick={() => setInspect(null)}>
-                  <X size={16} />
-                </button>
+                <ul className="list-disc space-y-0.5 pl-4 text-xs leading-snug">
+                  {recap.map((l, i) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          )}
-          {controller.chat && (
-            <MatchChatPanel
-              chat={controller.chat}
-              me={me}
-              view={view}
-              open={chatDock.open}
-              onClose={() => chatDock.setOpen(false)}
-              peek={chatDock.peek}
-              onPeek={() => chatDock.setOpen(true)}
-            />
-          )}
+            )}
+            <BannerView banner={banners[0] ?? null} reduced={reducedMotion} />
+            {(inspectedChar || inspectedNode || inspect?.kind === 'text') && (
+              <div className="absolute bottom-2 left-2 z-10 max-w-[min(22rem,calc(100%-4.5rem))] rounded-2xl bg-white/95 p-3 shadow-lg" role="region" aria-label="Details">
+                <div className="flex items-start gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {inspectedChar && <img src={portrait(view.players.find((p) => p.id === inspectedChar.owner)!.seat, inspectedChar.kind)} alt="" className="h-14 w-12 shrink-0 object-contain" />}
+                  <div className="min-w-0 flex-1">
+                    {inspectedChar ? (
+                      <>
+                        <div className="font-display font-bold">{label(inspectedChar)}</div>
+                        <div className="text-xs text-[#6a3fd0]">{CHARACTER_INFO[inspectedChar.kind].abilityName}</div>
+                        <p className="mt-1 text-sm leading-snug">{CHARACTER_INFO[inspectedChar.kind].ability}</p>
+                        <p className="mt-1 text-xs text-[#4a5374]">
+                          At {nodeName(view.boardId, inspectedChar.node)} · plates {plateLine(view, inspectedChar)}
+                          {(() => {
+                            const gs = gemsOf(view, inspectedChar);
+                            return gs.length ? ` · carrying ${gemList(gs.map((g) => g.kind))} — bank at the gate` : '';
+                          })()}
+                        </p>
+                        {protectionLabel(view, inspectedChar) && <p className="text-xs font-bold text-[#173e8c]" data-protection-label>{protectionLabel(view, inspectedChar)}</p>}
+                        {inspectedChar.shield && <p className="text-xs text-[#173e8c]">{STATUS_INFO.shield}</p>}
+                        {inspectedChar.guarded && <p className="text-xs text-[#173e8c]">{STATUS_INFO.guarded}</p>}
+                        {inspectedChar.immune && <p className="text-xs text-[#5a3d00]">{STATUS_INFO.immune}</p>}
+                        {companion?.id === inspectedChar.id && <p className="text-xs text-[#a3300b]">{STATUS_INFO.companion}</p>}
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm leading-snug">{inspectedNode ? locationTip(inspectedNode, view) : inspect?.id}</p>
+                        {inspectedNode && mayAdventure && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5" data-landmark-actions>
+                            {options
+                              .filter((o) => o.action.type !== 'dragonFire' && view.characters[o.characterId]?.node === inspectedNode.id)
+                              .map((o) => (
+                                <button
+                                  key={o.label}
+                                  className="btn btn-green min-h-11 text-sm"
+                                  disabled={busy}
+                                  title={o.detail}
+                                  onClick={() => {
+                                    setInspect(null);
+                                    void run(o.mayDraw && o.action.type === 'dig' ? { ...o.action, discardCardId: discardId } : o.action);
+                                  }}
+                                >
+                                  {o.label}
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <button className="btn btn-ghost icon-btn" aria-label="Close details" onClick={() => setInspect(null)}>
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {controller.chat && (
+              <MatchChatPanel
+                chat={controller.chat}
+                me={me}
+                view={view}
+                open={chatDock.open}
+                onClose={() => chatDock.setOpen(false)}
+                peek={chatDock.peek}
+                onPeek={() => chatDock.setOpen(true)}
+              />
+            )}
+          </div>
         </section>
 
         <aside className="flex min-h-0 flex-col gap-2 lg:h-full lg:overflow-y-auto" data-play-column="turn" aria-label="Your turn and cards">
@@ -1770,7 +1773,7 @@ function BannerView({ banner, reduced }: { banner: Banner | null; reduced: boole
   return (
     <motion.div
       key={banner.id}
-      className={`pointer-events-none absolute top-12 left-1/2 z-20 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-2xl px-4 py-3 text-center shadow-xl ${BANNER_TONE[banner.tone]}`}
+      className={`pointer-events-none absolute top-3 left-1/2 z-20 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-2xl px-4 py-3 text-center shadow-xl ${BANNER_TONE[banner.tone]}`}
       initial={reduced ? false : { y: -16, opacity: 0, scale: 0.92 }}
       animate={{ y: 0, opacity: 1, scale: 1 }}
       role="status"

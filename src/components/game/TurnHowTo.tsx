@@ -78,7 +78,7 @@ export function TurnHowTo({ matchKey, starting }: { matchKey: string; starting: 
 export type TurnStep = 'roll' | 'card' | 'end';
 
 /**
- * Slim banner over the top of the map on the viewer's turn: Roll the dice → Play a card (optional) → End turn.
+ * Slim bar above the map on the viewer's turn: Roll the dice → Play a card (optional) → End turn.
  * `step` is where the turn is now; earlier steps show a tick.
  */
 export function TurnSteps({ step, cardDone }: { step: TurnStep; cardDone: boolean }) {
