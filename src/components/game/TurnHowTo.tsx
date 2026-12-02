@@ -43,8 +43,8 @@ export function TurnHowTo({ matchKey, starting }: { matchKey: string; starting: 
     { icon: <SkipForward size={22} aria-hidden="true" />, title: 'Tap End turn', text: 'That finishes your turn and passes play to the next kingdom.' },
   ];
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#1d2440]/45 p-4" role="dialog" aria-modal="true" aria-labelledby="howto-title" data-turn-howto onClick={close}>
-      <div className="w-[min(100%,26rem)] rounded-3xl border-2 border-[#f2a11a] bg-[#fffaf0] p-5 text-[#1d2440] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#1d2440]/45 p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="howto-title" data-turn-howto onClick={close}>
+      <div className="max-h-full w-[min(100%,26rem)] overflow-y-auto overscroll-contain rounded-3xl border-2 border-[#f2a11a] bg-[#fffaf0] p-5 text-[#1d2440] shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h2 id="howto-title" className="font-display text-xl font-bold">
           How a turn works
         </h2>

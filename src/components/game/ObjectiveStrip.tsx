@@ -45,7 +45,7 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
         {you && states && (
           <div className="panel flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl! px-3 py-1.5" aria-label="Your objective" data-tutorial="objective">
             <span className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-[#4a5374] uppercase">
-              <EmblemBadge theme={seatTheme(you.seat)} size={20} /> {seatTheme(you.seat).kingdom} house
+              <EmblemBadge theme={seatTheme(you.seat)} size={20} /> <span className="kc-phone-hide">{seatTheme(you.seat).kingdom} house</span>
             </span>
             <ul className="flex items-center gap-2" aria-label="Gems">
               {GEM_KINDS.map((k) => {
@@ -55,7 +55,7 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
                     <span className={`relative inline-flex rounded-full p-0.5 ${st === 'carrying' ? 'ring-2 ring-[#ffcf33] ring-offset-1' : ''}`}>
                       <GemIcon kind={k} size={20} empty={st === 'needed'} />
                     </span>
-                    <span className={`hidden sm:inline ${st === 'needed' ? 'text-[#6b7086]' : ''}`}>
+                    <span className={`kc-phone-hide hidden sm:inline ${st === 'needed' ? 'text-[#6b7086]' : ''}`}>
                       {GEM_NAMES[k]} {st === 'banked' ? <Check size={12} className="inline text-[#155c36]" aria-hidden="true" /> : st === 'carrying' ? <span className="text-[#8a5a00]">carrying</span> : null}
                     </span>
                   </li>
