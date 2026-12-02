@@ -70,6 +70,7 @@ import { ChatToggle, MatchChatPanel, useMatchChat, type ChatController } from '.
 import { MicButton } from './VoiceControls';
 import { ObjectiveStrip } from './ObjectiveStrip';
 import { ResultsOverlay } from './ResultsOverlay';
+import { RotateGate } from './RotateGate';
 import { TradePanel } from './TradePanel';
 import { formatClock, useNow } from './useNow';
 import { useUiScale } from '@/lib/useUiScale';
@@ -957,8 +958,9 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
   const crowdPieces = crowd ? Object.values(view.characters).filter((c) => c.node === crowd) : [];
 
   return (
-    <div className={`flex min-h-[100dvh] flex-col pb-16 lg:h-[100dvh] lg:pb-0! ${tutorial?.reserveBottom ? 'pb-[46dvh] sm:pb-0' : ''}`}>
-      <header className="sticky top-0 z-30 flex min-h-12 flex-wrap items-center gap-1.5 bg-[#fffaf0]/85 px-2 py-1.5 backdrop-blur sm:px-4">
+    <div className={`flex min-h-[100dvh] flex-col pb-16 lg:h-[100dvh] lg:pb-0! ${tutorial?.reserveBottom ? 'pb-[46dvh] sm:pb-0' : ''}`} data-game-root>
+      <RotateGate />
+      <header data-game-header className="sticky top-0 z-30 flex min-h-12 flex-wrap items-center gap-1.5 bg-[#fffaf0]/85 px-2 py-1.5 backdrop-blur sm:px-4">
         <button className="btn btn-ghost icon-btn" onClick={() => setLeaveOpen(true)} aria-label="Leave game">
           <LogOut size={20} />
         </button>
@@ -967,7 +969,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
             {hostEndMatch.busy ? 'Ending…' : hostEndMatch.label}
           </button>
         )}
-        <div className="font-display hidden text-lg font-bold tracking-tight md:block">
+        <div className="font-display kc-phone-hide hidden text-lg font-bold tracking-tight md:block">
           Kingdom of <span className="text-[#e0532d]">Four Gems</span>
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
@@ -994,7 +996,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
             value={settings.muted ? 0 : settings.volume}
             onChange={(e) => update({ volume: Number(e.target.value), muted: Number(e.target.value) === 0 })}
             onPointerUp={() => play('pickup')}
-            className="hidden w-20 accent-[#f4a81d] sm:block"
+            className="kc-phone-hide hidden w-20 accent-[#f4a81d] sm:block"
             aria-label="Volume"
             aria-valuetext={`${Math.round((settings.muted ? 0 : settings.volume) * 100)}%`}
             data-volume
@@ -1004,8 +1006,8 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
           </button>
           {controller.chat?.voice?.joined && <MicButton voice={controller.chat.voice} compact />}
           {controller.chat && <ChatToggle unread={chatDock.unread} open={chatDock.open} onClick={() => chatDock.setOpen(!chatDock.open)} />}
-          <button className="btn btn-ghost px-3! py-1.5! lg:hidden!" onClick={() => setDrawerOpen(true)} data-guide-open>
-            <BookOpen size={18} aria-hidden="true" /> Rules &amp; Guide
+          <button className="btn btn-ghost px-3! py-1.5! lg:hidden!" onClick={() => setDrawerOpen(true)} aria-label="Rules & Guide" data-guide-open>
+            <BookOpen size={18} aria-hidden="true" /> <span className="kc-phone-hide">Rules &amp; Guide</span>
           </button>
           <button className="btn btn-ghost hidden! px-3! py-1.5! lg:inline-flex!" onClick={() => setRulesOpen(true)}>
             <BookOpen size={18} aria-hidden="true" /> Rules
@@ -1070,7 +1072,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
               <Layers size={14} aria-hidden="true" /> <span className="max-sm:sr-only">{mapMode === 'simple' ? 'Simple' : 'Detailed'}</span>
             </button>
             {myTurn && mode !== 'tutorial' && !idleHint && !recap && !view.battle && (
-              <div className="max-w-full min-w-0 sm:ml-auto">
+              <div className="kc-phone-hide max-w-full min-w-0 sm:ml-auto">
                 <TurnSteps step={!view.turn.moveDone ? 'roll' : !view.turn.adventureDone ? 'card' : 'end'} cardDone={view.turn.adventureDone} />
               </div>
             )}
@@ -1550,7 +1552,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
             )}
           </div>
 
-          <div className="hidden lg:block">
+          <div className="hidden lg:block" data-rail-progress>
             <KingdomProgress view={view} me={me} focusId={focusChar?.id ?? null} />
           </div>
 

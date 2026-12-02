@@ -524,3 +524,156 @@ g:focus-visible > .kc-hover-cap,
     transition: none;
   }
 }
+
+/* ---- Phones ---------------------------------------------------------------------------------
+   Upright phones can't fit the board and the turn panel, so the game asks for landscape instead
+   (RotateGate). Touch screens only, so a narrow desktop window still plays. */
+.kc-rotate-gate {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  .kc-rotate-gate {
+    display: flex;
+  }
+  /* Keep the game mounted underneath (a rotate keeps the match running), just out of sight and reach. */
+  [data-game-root] > :not(.kc-rotate-gate) {
+    visibility: hidden;
+  }
+  html:has(.kc-rotate-gate),
+  body:has(.kc-rotate-gate) {
+    overflow: hidden;
+  }
+}
+.kc-rotate-phone {
+  width: 4.5rem;
+  height: 7.5rem;
+  border: 4px solid #fff;
+  border-radius: 1rem;
+  padding: 0.4rem;
+  animation: kc-rotate-phone 2.4s ease-in-out infinite;
+}
+.kc-rotate-screen {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background: linear-gradient(180deg, #8fd4ff, #2e9e62);
+  color: #1d2440;
+}
+@keyframes kc-rotate-phone {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  50%,
+  80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-rotate-phone {
+    animation: none;
+    transform: rotate(-90deg);
+  }
+}
+
+/* Phones held sideways (and any very short window): the board runs the full height on the left and
+   everything else (top bar, objectives, turn, cards, progress) shares one rail on the right. The
+   bottom dock and its sheets go away because the rail already holds them. */
+@media (orientation: landscape) and (max-height: 500px) {
+  [data-game-root] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 36vw, 20rem);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+  [data-game-header] {
+    grid-column: 2;
+    grid-row: 1;
+    position: static !important;
+    min-height: 0 !important;
+    justify-content: flex-end;
+    gap: 0.25rem !important;
+    padding: 0.3rem 0.375rem 0.25rem !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+  [data-game-header] > div {
+    gap: 0.25rem !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  [data-game-header] .icon-btn {
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0.4rem;
+  }
+  [data-game-header] .btn:not(.icon-btn) {
+    min-height: 38px;
+  }
+  [data-game-root] > [data-objectives] {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 0 0.375rem 0.3rem !important;
+  }
+  [data-game-root] > [data-objectives] [data-tutorial='objective'] {
+    column-gap: 0.6rem !important;
+    padding: 0.25rem 0.6rem !important;
+    border-radius: 0.9rem !important;
+  }
+  [data-play-grid] {
+    display: contents !important;
+  }
+  [data-play-column='rules'],
+  [data-mobile-dock],
+  [data-mobile-sheet],
+  .kc-phone-hide {
+    display: none !important;
+  }
+  [data-play-column='board'] {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: auto !important;
+    margin: 0.375rem 0 0.375rem 0.375rem;
+    border-radius: 1rem;
+  }
+  [data-play-column='board'] [data-map-toolbar] {
+    padding: 0.25rem 0.375rem !important;
+  }
+  [data-play-column='board'] [data-map-toolbar] .btn {
+    min-height: 34px;
+  }
+  [data-play-column='turn'] {
+    grid-column: 2;
+    grid-row: 3;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 0.375rem 0.375rem;
+  }
+  [data-rail-progress] {
+    display: block !important;
+  }
+  [data-play-column='turn'] > .panel {
+    padding: 0.5rem !important;
+    border-radius: 1rem;
+  }
+  [data-play-column='turn'] [data-status] {
+    font-size: 0.95rem;
+  }
+  [data-play-column='turn'] [data-status-sub] {
+    font-size: 0.78rem;
+  }
+  /* Not full screen yet: make the button easy to spot, since the browser bars eat a lot of a short screen. */
+  [data-game-header] [data-fullscreen][aria-pressed='false'] {
+    background: linear-gradient(180deg, #ffd96b, #f4a81d) !important;
+    color: #5a3d00;
+  }
+}
