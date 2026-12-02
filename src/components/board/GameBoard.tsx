@@ -172,7 +172,7 @@ type Cam = { k: number; x: number; y: number };
  * upright it trims the open sea at the sides.
  */
 export function homeView(vw: number, vh: number, c: typeof BOARD_CONTENT = BOARD_CONTENT): Cam {
-  const k = Math.max(1, Math.min(vw / c.w, vh / c.h));
+  const k = Math.max(1, Math.min(vw / c.w, (vh - 2 * HEADROOM) / c.h));
   if (k === 1) return { k: 1, x: 0, y: 0 };
   const lo = (size: number, frame: number) => (size - frame) / 2;
   const fit = (v: number, size: number, frame: number) => {
@@ -183,9 +183,16 @@ export function homeView(vw: number, vh: number, c: typeof BOARD_CONTENT = BOARD
   return { k, x: fit(W / 2 - (c.x + c.w / 2) * k, W, vw), y: fit(H / 2 - (c.y + c.h / 2) * k, H, vh) };
 }
 
+/**
+ * Sea kept above and below the painting (board units). Pieces standing on spaces near the top edge,
+ * like the red house at its gate, are drawn taller than their space and would otherwise be cut off.
+ */
+export const HEADROOM = 48;
+
 export function viewFrame(width: number, height: number): { vw: number; vh: number } {
   const a = width > 0 && height > 0 ? width / height : W / H;
-  return a >= W / H ? { vw: H * a, vh: H } : { vw: W, vh: W / a };
+  const h = H + 2 * HEADROOM;
+  return a >= W / h ? { vw: h * a, vh: h } : { vw: W, vh: W / a };
 }
 const KIND_ORDER = Object.fromEntries(CHARACTER_KINDS.map((k, i) => [k, i]));
 const toPoints = (pts: Pt[]) => pts.map((p) => `${p[0]},${p[1]}`).join(' ');
