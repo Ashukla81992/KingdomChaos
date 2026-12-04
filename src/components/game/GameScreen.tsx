@@ -455,6 +455,13 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
         const gem = e.stole.length ? e.stole.map((k) => GEM_NAMES[k]).join(' and the ') : null;
         if (victim.owner === me) news.push({ title: `YOUR ${CHARACTER_INFO[victim.kind].name.toUpperCase()} WAS CUT!`, sub: `${PRONOUN[victim.kind]} returns to your castle.${gem ? ` ${charLabel(view, mover.id)} takes the ${gem}.` : ''}`, tone: 'bad' });
         else if (mover.owner === me) news.push({ title: 'CUT!', sub: `${charLabel(view, victim.id)} goes home.${gem ? ` You take the ${gem}!` : ''}${view.stats[me]?.cuts === 1 ? ' Cut objective complete.' : ''}`, tone: 'good' });
+      } else if (e.type === 'swapped') {
+        // A rival's Swap card moves your piece during their turn: say who did it, or it looks like a glitch.
+        const victim = view.characters[e.targetId];
+        fx.push({ id: ++fxId.current, node: e.to, text: 'Swapped!', tone: 'bad' }, { id: ++fxId.current, node: e.from, text: 'Swapped!', tone: 'bad' });
+        lines.push(`${who(e.playerId)} played Swap: ${nm(e.characterId)} and ${nm(e.targetId)} traded places.`);
+        if (victim?.owner === me && e.playerId !== me)
+          news.push({ title: `YOUR ${CHARACTER_INFO[victim.kind].name.toUpperCase()} WAS SWAPPED!`, sub: `${who(e.playerId)} played a Swap card. ${PRONOUN[victim.kind]} is now at ${nodeName(view.boardId, e.from)}, with its markers and gems.`, tone: 'bad' });
       } else if (e.type === 'teleported' && (e.reason === 'trap' || e.reason === 'shortcut')) {
         fx.push({ id: ++fxId.current, node: e.from, text: e.name ?? (e.reason === 'trap' ? 'Trap!' : 'Shortcut!'), tone: e.reason === 'trap' ? 'bad' : 'good' });
         lines.push(`${nm(e.characterId)}: ${e.name} — to ${nodeName(view.boardId, e.to)}.`);

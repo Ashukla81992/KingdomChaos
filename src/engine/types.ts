@@ -484,6 +484,8 @@ export type GameEvent =
   | { type: 'dragonMoved'; to: string }
   | { type: 'dragonRecovered' }
   | { type: 'cardPlayed'; playerId: string; card: CardType }
+  /** Swap card: `playerId`'s `characterId` (was at `from`) and `targetId` (was at `to`) trade places. */
+  | { type: 'swapped'; playerId: string; characterId: string; targetId: string; from: string; to: string }
   | { type: 'cardDrawn'; playerId: string }
   | { type: 'discovery'; characterId: string; found: DiscoveryType; gem?: GemKind }
   /** [A3] `change` and `by` let the UI say "Blue destroyed the bridge". */

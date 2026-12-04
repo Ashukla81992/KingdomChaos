@@ -264,7 +264,10 @@ export const CARDS: Record<CardType, CardDef> = {
       const a = s.characters[t.characterId];
       const b = s.characters[t.targetId];
       const [an, bn] = [a.node, b.node];
-      log(ctx, `${playerName(s, pid)} swaps ${charLabel(s, a.id)} and ${charLabel(s, b.id)}.`, 'info', pid);
+      // Announced as its own event: the rival's piece moves during someone else's turn, so its owner
+      // must be told who moved it and why (otherwise it looks like the piece moved by itself).
+      ctx.events.push({ type: 'swapped', playerId: pid, characterId: a.id, targetId: b.id, from: an, to: bn });
+      log(ctx, `${playerName(s, pid)} plays Swap: ${charLabel(s, a.id)} and ${charLabel(s, b.id)} trade places (${nodeName(s.boardId, an)} ↔ ${nodeName(s.boardId, bn)}).`, 'info', pid);
       relocate(ctx, a, bn, 'swap');
       relocate(ctx, b, an, 'swap');
     },

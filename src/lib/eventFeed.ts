@@ -77,6 +77,9 @@ export function soundsFor(events: GameEvent[]): SoundName[] {
       case 'terrainChanged':
         add('bridge');
         break;
+      case 'swapped':
+        add('portal');
+        break;
       case 'cardPlayed':
       case 'cardDrawn':
         add('card');

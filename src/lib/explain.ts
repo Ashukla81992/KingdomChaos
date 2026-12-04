@@ -249,6 +249,21 @@ export function explainEvents(view: PlayerView, events: GameEvent[] = view.lastE
           tone: me === e.playerId ? 'gold' : 'warn',
         });
         break;
+      case 'swapped': {
+        const victim = view.characters[e.targetId];
+        const mineHit = victim?.owner === me;
+        const mineCard = e.playerId === me;
+        cards.push({
+          kind: 'swapped',
+          title: mineHit ? `${who(view, e.playerId)} swapped your ${CHARACTER_INFO[victim.kind].name}` : mineCard ? 'Swap!' : 'Pieces swapped',
+          why: `${who(view, e.playerId)} played a Swap card: ${piece(view, e.characterId)} and ${piece(view, e.targetId)} trade places`,
+          now: mineHit
+            ? `Your ${CHARACTER_INFO[victim.kind].name} is now at ${nodeName(view.boardId, e.from)}. Its markers and gems stay with it.`
+            : `${piece(view, e.characterId)} is now at ${nodeName(view.boardId, e.to)}.`,
+          tone: mineHit ? 'bad' : mineCard ? 'good' : 'info',
+        });
+        break;
+      }
       case 'cut': {
         const mover = view.characters[e.characterId];
         const mine = mover?.owner === me;
