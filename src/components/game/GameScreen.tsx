@@ -53,7 +53,7 @@ import { markBatch, recapLines, seenBatch, soundsFor, strikesFor, type Strike } 
 import { EmblemBadge } from '../art/art';
 import { GEM_NAMES, GemIcon } from '../art/gems';
 import { TokenIcon } from '../art/token';
-import { DEFAULT_MAP_MODE } from '@/lib/mapMode';
+import { DEFAULT_MAP_MODE, type MapMode } from '@/lib/mapMode';
 import { GameBoard, type BoardEffect, type BoardPlan, type BoardTargets } from '../board/GameBoard';
 import { RulesPanel } from '../RulesPanel';
 import { SettingsPanel } from '../SettingsPanel';
@@ -74,6 +74,7 @@ import { RotateGate } from './RotateGate';
 import { TradePanel } from './TradePanel';
 import { formatClock, useNow } from './useNow';
 import { useUiScale } from '@/lib/useUiScale';
+import { isMapArtReady, loadMapArt, preloadBoardArt } from '@/lib/boardArt';
 
 export type SendResult = { ok: true } | { ok: false; error: string };
 
@@ -242,6 +243,38 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
   const [crowd, setCrowd] = useState<string | null>(null);
   const mapMode = settings.mapMode ?? DEFAULT_MAP_MODE;
   const [map, setMap] = useState<MapId>('island');
+  /** A map or style the player asked for whose painting is still downloading: the board switches once it is ready. */
+  const [pendingView, setPendingView] = useState<{ map: MapId; mode: MapMode } | null>(null);
+  const viewRequest = useRef(0);
+  /** Switch map and/or style without ever showing one map's spaces over the other's painting. */
+  const showView = useCallback(
+    (next: { map: MapId; mode: MapMode }) => {
+      const id = ++viewRequest.current;
+      const apply = () => {
+        setPendingView(null);
+        setMap(next.map);
+        if (next.mode !== (settings.mapMode ?? DEFAULT_MAP_MODE)) update({ mapMode: next.mode });
+      };
+      if (isMapArtReady(next.mode, next.map)) return apply();
+      setPendingView(next);
+      // Only the latest tap wins: an earlier one that finishes loading later is ignored.
+      void loadMapArt(next.mode, next.map).then(() => {
+        if (id === viewRequest.current) apply();
+      });
+    },
+    [settings.mapMode, update],
+  );
+  /** What the map buttons show: the requested view while its painting loads, so a tap feels instant. */
+  const shownMap = pendingView?.map ?? map;
+  const shownMode = pendingView?.mode ?? mapMode;
+  // Fetch and decode every board painting in the background, so later switches are instant.
+  useEffect(() => {
+    // A short wait lets the board, pieces and cards load first on a slow connection.
+    const t = setTimeout(() => void preloadBoardArt(mapMode, map), 2500);
+    return () => clearTimeout(t);
+    // Only the opening view decides the order; later switches reuse the same downloads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [sel, setSel] = useState<{ characterId: string; path: string[] | null } | null>(null);
   /** Card given up if a draw lands in a full hand (null: keep the hand and decline the new card). */
   const [replace, setReplace] = useState<string | null>(null);
@@ -506,11 +539,18 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
     if (hop && hop.type === 'teleported') setMap(nodes[hop.to]?.map ?? 'island');
   }, [view, me, play, label, say, reducedMotion, nodes]);
 
-  // The board follows the selected piece to its map.
+  // The board follows the selected piece to its map when the player picks a piece (or it changes map).
+  // Only then: the map buttons must still let the player look at the other map while a piece is selected,
+  // instead of snapping straight back to the piece's map.
+  const followed = useRef<string | null>(null);
   useEffect(() => {
     const at = sel ? view.characters[sel.characterId]?.node : null;
+    const pieceMap = at && nodes[at] ? nodes[at].map : null;
+    const key = sel && pieceMap ? `${sel.characterId}@${pieceMap}` : null;
+    if (key === followed.current) return;
+    followed.current = key;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (at && nodes[at] && nodes[at].map !== map) setMap(nodes[at].map);
+    if (pieceMap && pieceMap !== map) setMap(pieceMap);
   }, [sel, view.characters, nodes, map]);
 
   // ---------------------------------------------------------------- actions
@@ -1060,10 +1100,10 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
         >
           {/* Map controls and turn steps sit in their own bar above the board, so they never cover the art. */}
           <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#1d2440]/10 bg-[#fffaf0] px-2 py-1.5" data-map-toolbar>
-            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${map === 'island' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'island'} onClick={() => setMap('island')}>
+            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${shownMap === 'island' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={shownMap === 'island'} aria-busy={pendingView?.map === 'island' || undefined} onClick={() => showView({ map: 'island', mode: shownMode })}>
               <MapIcon size={14} aria-hidden="true" /> Island
             </button>
-            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${map === 'dungeon' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={map === 'dungeon'} onClick={() => setMap('dungeon')}>
+            <button className={`btn px-2.5! py-1! text-sm sm:px-3! ${shownMap === 'dungeon' ? 'btn-primary' : 'btn-ghost bg-white/90!'}`} aria-pressed={shownMap === 'dungeon'} aria-busy={pendingView?.map === 'dungeon' || undefined} onClick={() => showView({ map: 'dungeon', mode: shownMode })}>
               Dungeon
             </button>
             <button className="btn btn-ghost bg-white/90! px-2.5! py-1! text-sm sm:px-3!" onClick={() => setGuideOpen(true)}>
@@ -1071,12 +1111,13 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
             </button>
             <button
               className="btn btn-ghost bg-white/90! px-2.5! py-1! text-sm sm:px-3!"
-              onClick={() => update({ mapMode: mapMode === 'simple' ? 'complex' : 'simple' })}
-              title={mapMode === 'simple' ? 'Switch to the detailed map (same board, same rules)' : 'Switch to the simple map (same board, same rules)'}
-              aria-label={mapMode === 'simple' ? 'Map style: Simple. Switch to Detailed' : 'Map style: Detailed. Switch to Simple'}
+              onClick={() => showView({ map: shownMap, mode: shownMode === 'simple' ? 'complex' : 'simple' })}
+              title={shownMode === 'simple' ? 'Switch to the detailed map (same board, same rules)' : 'Switch to the simple map (same board, same rules)'}
+              aria-label={shownMode === 'simple' ? 'Map style: Simple. Switch to Detailed' : 'Map style: Detailed. Switch to Simple'}
+              aria-busy={pendingView && pendingView.mode !== mapMode ? true : undefined}
               data-map-mode-toggle={mapMode}
             >
-              <Layers size={14} aria-hidden="true" /> <span className="max-sm:sr-only">{mapMode === 'simple' ? 'Simple' : 'Detailed'}</span>
+              <Layers size={14} aria-hidden="true" /> <span className="max-sm:sr-only">{shownMode === 'simple' ? 'Simple' : 'Detailed'}</span>
             </button>
             {myTurn && mode !== 'tutorial' && !idleHint && !recap && !view.battle && (
               <div className="kc-phone-hide max-w-full min-w-0 sm:ml-auto">
@@ -1085,6 +1126,11 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
             )}
           </div>
           <div className="relative min-h-0 flex-1" data-board-area>
+            {pendingView && (
+              <div className="pointer-events-none absolute top-2 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[#1d2440]/85 px-3 py-1 text-xs font-bold text-white shadow" role="status" data-map-loading>
+                Loading the {pendingView.mode === 'simple' ? 'simple' : 'detailed'} {pendingView.map === 'dungeon' ? 'Dungeon' : 'Island'} map…
+              </div>
+            )}
             <GameBoard
               view={view}
               markerStyle={settings.markers ?? 'minimal'}
