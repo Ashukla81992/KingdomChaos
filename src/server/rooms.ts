@@ -4,8 +4,11 @@ import {
   applyAction,
   chooseAiAction,
   createGame,
+  DEFAULT_PACE,
   forceTimeout,
-  paceConfig,
+  forfeit,
+  isMatchPace,
+  onlineConfig,
   ROOM_CONFIG,
   tick,
   toPlayerView,
@@ -15,6 +18,7 @@ import {
   type PlayerView,
 } from '../engine';
 import { chatTextSchema, REPORT_REASONS, ROOM_CODE_ALPHABET, signalPayloadSchema, type ChatMessage, type RoomGetResponse, type RoomLobbyView } from './protocol';
+import { track } from './metrics';
 import {
   defaultExpiresAt,
   getStore,
@@ -58,6 +62,11 @@ function seatOf(room: RoomRecord, accountId: string) {
   return room.seats.find((s) => s.accountId === accountId) ?? null;
 }
 
+/** A player whose browser has not checked in for this long is shown as away. Hidden tabs may only check in once a minute. */
+export const AWAY_AFTER_MS = 90_000;
+/** How often a player's presence is written down, at most. */
+const SEEN_EVERY_MS = 25_000;
+
 function lobbyView(room: RoomRecord, accountId: string | null, now = Date.now()): RoomLobbyView {
   const you = accountId ? seatOf(room, accountId) : null;
   return {
@@ -79,6 +88,8 @@ function lobbyView(room: RoomRecord, accountId: string | null, now = Date.now())
       ready: s.ready,
       isHost: s.accountId === room.hostAccount,
       isYou: !!accountId && s.accountId === accountId,
+      away: !s.isAI && now - (room.seen?.[s.playerId] ?? room.activityAt) > AWAY_AFTER_MS,
+      left: !!room.state?.players.find((p) => p.id === s.playerId)?.out,
     })),
     activityAt: room.activityAt,
     endedAt: room.endedAt,
@@ -111,8 +122,8 @@ export async function createRoom(opts: {
 }): Promise<RoomRecord> {
   const store = getStore();
   await opportunisticCleanup(store);
-  const seatCount = Math.min(ROOM_CONFIG.maxPlayers, Math.max(ROOM_CONFIG.minPlayers, opts.seatCount ?? 2));
-  const pace = opts.pace === 'clock' || opts.pace === 'rounds' || opts.pace === 'untimed' ? opts.pace : 'untimed';
+  const seatCount = Math.min(ROOM_CONFIG.maxPlayers, Math.max(ROOM_CONFIG.minPlayers, Number.isInteger(opts.seatCount) ? opts.seatCount! : 2));
+  const pace = isMatchPace(opts.pace) ? opts.pace : DEFAULT_PACE;
   const now = Date.now();
   const code = await newCode(store);
   const seats: Seat[] = [
@@ -150,76 +161,133 @@ export async function createRoom(opts: {
     expiresAt: defaultExpiresAt(now),
     createdAt: now,
   };
-  return store.createRoom(room);
+  const created = await store.createRoom(room);
+  await track('room_created', now);
+  return created;
 }
 
-export async function joinRoom(opts: { code: string; accountId: string; username: string }): Promise<
-  { ok: true; room: RoomRecord } | { ok: false; status: number; error: string }
-> {
+/** Lobby changes and match endings are saved only if nobody else changed the room meanwhile; otherwise they start over. */
+const MAX_TRIES = 12;
+const BUSY: Fail = { ok: false, status: 503, error: 'The room is busy. Please try again.' };
+/** A short random wait, so that players who collided do not collide again. */
+const backoff = (attempt: number) => new Promise((res) => setTimeout(res, Math.random() * 15 * (attempt + 1)));
+
+export async function joinRoom(opts: { code: string; accountId: string; username: string }): Promise<{ ok: true; room: RoomRecord } | Fail> {
   const store = getStore();
   await opportunisticCleanup(store);
-  const room = await store.getRoom(opts.code);
-  if (!room) return { ok: false, status: 404, error: 'No room with that code. Check the code and try again.' };
-  if ((await assertRoomFresh(room, store)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
-  if (room.status !== 'lobby') return { ok: false, status: 409, error: 'That match has already started.' };
-  const existing = seatOf(room, opts.accountId);
-  if (existing) return { ok: true, room };
-  const humanSeats = room.seats.filter((s) => !s.isAI).length;
-  if (humanSeats >= room.seatCount) return { ok: false, status: 409, error: `That room is full (${room.seatCount} seats).` };
-  if (room.seats.length >= room.seatCount && room.seats.every((s) => s.accountId || s.isAI)) {
-    return { ok: false, status: 409, error: `That room is full (${room.seatCount} seats).` };
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    const room = await store.getRoom(opts.code);
+    if (!room) return { ok: false, status: 404, error: 'No room with that code. Check the code and try again.' };
+    if ((await assertRoomFresh(room, store)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
+    // Already seated (a second tap, or coming back to a running match): nothing to do.
+    if (seatOf(room, opts.accountId)) return { ok: true, room };
+    if (room.status !== 'lobby') return { ok: false, status: 409, error: 'That match has already started.' };
+    if (room.seats.length >= room.seatCount) return { ok: false, status: 409, error: `That room is full (${room.seatCount} seats).` };
+    const now = Date.now();
+    let n = 1;
+    while (room.seats.some((s) => s.playerId === `p${n}`)) n++;
+    const playerId = `p${n}`;
+    const saved = await store.updateRoom(room.code, room.version, {
+      seats: [...room.seats, { playerId, accountId: opts.accountId, username: opts.username, isAI: false, ready: false }],
+      version: room.version + 1,
+      activityAt: now,
+      expiresAt: defaultExpiresAt(now),
+    });
+    if (saved) {
+      await store.markSeen(room.code, playerId, now);
+      await track('room_joined', now);
+      return { ok: true, room: saved };
+    }
+    await backoff(attempt);
   }
-  const now = Date.now();
-  const playerId = `p${room.seats.filter((s) => !s.isAI).length + 1}`;
-  room.seats.push({
-    playerId,
-    accountId: opts.accountId,
-    username: opts.username,
-    isAI: false,
-    ready: false,
-  });
-  room.activityAt = now;
-  room.expiresAt = defaultExpiresAt(now);
-  await store.saveRoom(room);
-  return { ok: true, room };
+  return BUSY;
 }
 
-export async function startRoom(opts: {
-  code: string;
-  accountId: string;
-  pace?: MatchPace;
-}): Promise<{ ok: true; room: RoomRecord } | { ok: false; status: number; error: string }> {
+/**
+ * Leave a room. In the lobby this frees the seat (and the host may free somebody else's with `playerId`);
+ * the next player becomes host, and an empty room closes. In a match the kingdom is out for good.
+ */
+export async function leaveRoom(opts: { code: string; accountId: string; playerId?: string; now?: number }): Promise<{ ok: true } | Fail> {
   const store = getStore();
-  const room = await store.getRoom(opts.code);
-  if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
-  if ((await assertRoomFresh(room, store)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
-  if (room.hostAccount !== opts.accountId) return { ok: false, status: 403, error: 'Only the host can start the match.' };
-  if (room.status !== 'lobby') return { ok: false, status: 409, error: 'The match has already started.' };
-  const humans = room.seats.filter((s) => !s.isAI);
-  if (humans.length < ROOM_CONFIG.minPlayers && room.seats.length < ROOM_CONFIG.minPlayers) {
-    return { ok: false, status: 400, error: `At least ${ROOM_CONFIG.minPlayers} players are needed.` };
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    const now = opts.now ?? Date.now();
+    const room = await store.getRoom(opts.code);
+    if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
+    const own = seatOf(room, opts.accountId);
+    const removing = !!opts.playerId && opts.playerId !== own?.playerId;
+    if (removing && room.hostAccount !== opts.accountId) return { ok: false, status: 403, error: 'Only the host can remove a player.' };
+    if (removing && room.status !== 'lobby') return { ok: false, status: 409, error: 'Players can only be removed before the match starts.' };
+    const seat = removing ? room.seats.find((s) => s.playerId === opts.playerId) : own;
+    if (!seat || !isOpen(room)) return { ok: true };
+
+    let patch: Partial<RoomRecord>;
+    if (room.status === 'lobby') {
+      const seats = room.seats.filter((s) => s !== seat);
+      const host = seats.find((s) => s.accountId === room.hostAccount) ?? seats.find((s) => s.accountId);
+      if (!host) {
+        await store.deleteRoom(room.code);
+        return { ok: true };
+      }
+      patch = { seats, hostAccount: host.accountId!, version: room.version + 1, activityAt: now, expiresAt: defaultExpiresAt(now) };
+    } else {
+      const r = forfeit(room.state!, seat.playerId, now);
+      if (!r.ok) return { ok: true }; // already out
+      const here = (s: Seat) => !!s.accountId && !r.state.players.find((p) => p.id === s.playerId)?.out;
+      const host = room.seats.find((s) => s.accountId === room.hostAccount && here(s)) ?? room.seats.find(here);
+      patch = { state: r.state, version: r.state.version, hostAccount: host?.accountId ?? room.hostAccount, activityAt: now, expiresAt: defaultExpiresAt(now) };
+      if (r.state.status === 'finished') patch = { ...patch, status: 'finished', endedAt: now, expiresAt: resultExpiresAt(now) };
+    }
+    const saved = await store.updateRoom(room.code, room.version, patch);
+    if (saved) {
+      if (room.status === 'playing') await track('match_left', now);
+      if (saved.status === 'finished') await matchFinished(saved, store, now);
+      return { ok: true };
+    }
+    await backoff(attempt);
   }
-  if (room.seats.length < ROOM_CONFIG.minPlayers) {
-    return { ok: false, status: 400, error: `At least ${ROOM_CONFIG.minPlayers} players are needed.` };
+  return BUSY;
+}
+
+/** Runs once per match, for whoever saved the finishing move. */
+async function matchFinished(room: RoomRecord, store: Store, now: number) {
+  await closeSession(room.code, store);
+  await track('match_finished', now);
+}
+
+export async function startRoom(opts: { code: string; accountId: string; pace?: MatchPace }): Promise<{ ok: true; room: RoomRecord } | Fail> {
+  const store = getStore();
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    const room = await store.getRoom(opts.code);
+    if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
+    if ((await assertRoomFresh(room, store)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
+    if (room.hostAccount !== opts.accountId) return { ok: false, status: 403, error: 'Only the host can start the match.' };
+    if (room.status !== 'lobby') return { ok: false, status: 409, error: 'The match has already started.' };
+    if (room.seats.length < ROOM_CONFIG.minPlayers) return { ok: false, status: 400, error: `At least ${ROOM_CONFIG.minPlayers} players are needed.` };
+    const pace = isMatchPace(opts.pace) ? opts.pace : room.pace;
+    const now = Date.now();
+    const state = createGame({
+      players: room.seats.map((s) => ({ id: s.playerId, name: s.username, isAI: s.isAI || undefined })),
+      seed: randomInt(2 ** 31),
+      now,
+      config: onlineConfig(pace),
+    });
+    // The room and its match share one version, which only ever goes up.
+    state.version = room.version + 1;
+    const saved = await store.updateRoom(room.code, room.version, {
+      state,
+      pace,
+      version: state.version,
+      status: 'playing',
+      activityAt: now,
+      expiresAt: defaultExpiresAt(now),
+    });
+    if (saved) {
+      await track('match_started', now);
+      return { ok: true, room: await progressRoom(saved, store, now) };
+    }
+    await backoff(attempt);
   }
-  const pace = opts.pace === 'clock' || opts.pace === 'rounds' || opts.pace === 'untimed' ? opts.pace : room.pace;
-  room.pace = pace;
-  const now = Date.now();
-  const players = room.seats.map((s) => ({ id: s.playerId, name: s.username, isAI: s.isAI || undefined }));
-  const state = createGame({
-    players,
-    seed: randomInt(2 ** 31),
-    now,
-    config: paceConfig(pace),
-  });
-  room.state = state;
-  room.version = state.version;
-  room.status = 'playing';
-  room.activityAt = now;
-  room.expiresAt = defaultExpiresAt(now);
-  await store.saveRoom(room);
-  const progressed = await progressRoom(room, store, now);
-  return { ok: true, room: progressed };
+  return BUSY;
 }
 
 /**
@@ -289,7 +357,7 @@ export async function progressRoom(room: RoomRecord, store: Store = getStore(), 
   }
   // Compare-and-set so a poll that advances clocks or AI never overwrites a newer move saved meanwhile.
   const saved = await store.updateRoom(room.code, baseVersion, patch);
-  if (saved && saved.status !== 'playing') await closeSession(saved.code, store);
+  if (saved?.status === 'finished') await matchFinished(saved, store, now);
   if (saved) return saved;
   return (await store.getRoom(room.code)) ?? room;
 }
@@ -318,13 +386,17 @@ export async function getRoomForAccount(
   if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
   if ((await assertRoomFresh(room, store, now)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
   if (accountId && !seatOf(room, accountId) && room.status !== 'lobby') {
-    return { ok: false, status: 403, error: 'You are not part of this room.' };
+    return { ok: false, status: 403, error: 'That match has already started without you.' };
   }
   room = await progressRoom(room, store, now);
   // Re-check expiry after progress (finished rooms get a new expiry)
   if ((await assertRoomFresh(room, store, now)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
   await heartbeat(room, accountId, store, now);
   const seat = accountId ? seatOf(room, accountId) : null;
+  if (seat && isOpen(room) && now - (room.seen?.[seat.playerId] ?? 0) >= SEEN_EVERY_MS) {
+    await store.markSeen(room.code, seat.playerId, now);
+    room.seen = { ...room.seen, [seat.playerId]: now };
+  }
   const data: RoomGetResponse = {
     lobby: lobbyView(room, accountId, now),
     view: playerViewFor(room, accountId, now),
@@ -547,7 +619,7 @@ export async function applyRoomAction(opts: {
     };
   }
 
-  if (saved.status !== 'playing') await closeSession(saved.code, store);
+  if (saved.status === 'finished') await matchFinished(saved, store, now);
   room = await progressRoom(saved, store, now);
   const result = {
     status: 200,
@@ -568,41 +640,38 @@ export async function endRoom(opts: {
   const store = getStore();
   await opportunisticCleanup(store);
   const now = opts.now ?? Date.now();
-  const room = await store.getRoom(opts.code);
-  if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
-  if ((await assertRoomFresh(room, store, now)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
-  if (room.hostAccount !== opts.accountId) return { ok: false, status: 403, error: 'Only the host can end the match.' };
-  if (room.status !== 'playing' || !room.state) return { ok: false, status: 409, error: 'No match is running.' };
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    const room = await store.getRoom(opts.code);
+    if (!room) return { ok: false, status: 404, error: 'No room with that code.' };
+    if ((await assertRoomFresh(room, store, now)) === 'gone') return { ok: false, status: 410, error: 'That room has expired.' };
+    if (room.hostAccount !== opts.accountId) return { ok: false, status: 403, error: 'Only the host can end the match.' };
+    if (room.status !== 'playing' || !room.state) return { ok: false, status: 409, error: 'No match is running.' };
 
-  const state = structuredClone(room.state) as GameState;
-  state.status = 'finished';
-  state.turn.deadline = null;
-  state.result = {
-    winners: [],
-    reason: 'ended',
-    tieBreak: null,
-    durationMs: now - state.startedAt,
-    turns: state.turn.number,
-    rounds: state.turn.round,
-    finalGems: Object.fromEntries(state.players.map((p) => [p.id, p.gems.length])),
-  };
-  state.version += 1;
-  state.lastEvents = [{ type: 'gameOver', winners: [] }];
-  room.state = state;
-  room.version = state.version;
-  room.status = 'ended';
-  room.endedAt = now;
-  room.expiresAt = resultExpiresAt(now);
-  // Ending is intentional activity for retention, but expiry is ended+24h (not activity+2h).
-  await store.saveRoom(room);
-  await closeSession(room.code, store);
-  return {
-    ok: true,
-    data: {
-      lobby: lobbyView(room, opts.accountId, now),
-      view: playerViewFor(room, opts.accountId, now),
-    },
-  };
+    const state = structuredClone(room.state) as GameState;
+    state.status = 'finished';
+    state.turn.deadline = null;
+    state.result = {
+      winners: [],
+      reason: 'ended',
+      tieBreak: null,
+      durationMs: now - state.startedAt,
+      turns: state.turn.number,
+      rounds: state.turn.round,
+      finalGems: Object.fromEntries(state.players.map((p) => [p.id, p.gems.length])),
+    };
+    state.version += 1;
+    state.lastEvents = [{ type: 'gameOver', winners: [] }];
+    // Ending is intentional activity for retention, but expiry is ended+24h (not activity+2h).
+    const saved = await store.updateRoom(room.code, room.version, { state, version: state.version, status: 'ended', endedAt: now, expiresAt: resultExpiresAt(now) });
+    if (!saved) {
+      await backoff(attempt);
+      continue;
+    }
+    await closeSession(room.code, store);
+    await track('match_ended_by_host', now);
+    return { ok: true, data: { lobby: lobbyView(saved, opts.accountId, now), view: playerViewFor(saved, opts.accountId, now) } };
+  }
+  return BUSY;
 }
 
 export async function cleanupExpired(now = Date.now()) {

@@ -22,7 +22,7 @@ import {
   type PlayerStats,
   type TeleportReason,
 } from './types';
-import { finishersOf, royalPathOpen, templeBlockers } from './victory';
+import { finishersNeeded, finishersOf, royalPathOpen, templeBlockers } from './victory';
 
 export { finishersOf, royalPathOpen, templeBlockers } from './victory';
 
@@ -825,15 +825,16 @@ export function enterTemple(ctx: Ctx, ch: Character, discardCardId?: string | nu
   bankAtHome(ctx, ch, discardCardId);
   const count = finishersOf(s, ch.owner);
   ctx.events.push({ type: 'finished', characterId: ch.id, playerId: ch.owner, count });
-  log(ctx, `${charLabel(s, ch.id)} enters the Crown Temple! (${count}/${s.config.finishersToWin})`, 'system', ch.owner);
-  if (count >= s.config.finishersToWin) return finishGame(ctx, 'temple', [ch.owner]);
+  log(ctx, `${charLabel(s, ch.id)} enters the Crown Temple! (${count}/${finishersNeeded(s, ch.owner)})`, 'system', ch.owner);
+  if (count >= finishersNeeded(s, ch.owner)) return finishGame(ctx, 'temple', [ch.owner]);
   // The temple's reward: one extra card (the bonus roll is granted by the move).
   if (drawCard(ctx, ch.owner, { discardCardId }) === 'drawn') log(ctx, `${playerName(s, ch.owner)} takes a card from the temple's treasury.`, 'good', ch.owner);
 }
 
 /** Most finishers; then gems banked; then a cut made; then shared. */
 export function rankWinners(s: GameState): { winners: string[]; tieBreak: MatchResult['tieBreak'] } {
-  let pool: PlayerState[] = s.players;
+  const active = s.players.filter((p) => !p.out);
+  let pool: PlayerState[] = active.length ? active : s.players;
   const top = (vals: (id: string) => number) => {
     const best = Math.max(...pool.map((p) => vals(p.id)));
     pool = pool.filter((p) => vals(p.id) === best);
@@ -845,6 +846,57 @@ export function rankWinners(s: GameState): { winners: string[]; tieBreak: MatchR
   top((id) => Number(cutsMade(s, id) > 0));
   if (pool.length === 1) return { winners: [pool[0].id], tieBreak: 'cut' };
   return { winners: pool.map((p) => p.id), tieBreak: 'shared' };
+}
+
+/** Quick match: end as soon as a kingdom has banked every gem kind (the player on turn first, if two did at once). */
+export function checkGemsWin(ctx: Ctx) {
+  const s = ctx.state;
+  if (!s.config.gemsWin || s.status !== 'playing') return;
+  const done = s.players.filter((p) => !p.out && royalPathOpen(s, p.id));
+  if (!done.length) return;
+  finishGame(ctx, 'gems', [(done.find((p) => p.id === s.turn.playerId) ?? done[0]).id]);
+}
+
+/** Take a piece off the board for good. Its gems fall where it stood and a dragon companion runs wild. */
+function removePiece(ctx: Ctx, ch: Character) {
+  const s = ctx.state;
+  dropGems(ctx, ch);
+  if (isCompanion(s, ch.id)) {
+    s.dragon = { ...s.dragon, state: 'wild', companion: null, node: ch.node, releasedBy: null };
+    log(ctx, `The dragon breaks free and runs wild at ${nodeName(s.boardId, ch.node)}!`, 'dragon');
+  }
+  delete s.characters[ch.id];
+}
+
+/** Missed too many turns: the kingdom loses its piece that has come furthest. Pieces already in the temple are safe. */
+export function losePiece(ctx: Ctx, playerId: string) {
+  const s = ctx.state;
+  const { nodes } = getBoard(s.boardId);
+  const worth = (c: Character) => (nodes[c.node].lane === 'final' ? 100 : 0) + c.plates.length * 10 + c.carrying.length * 5 + (nodes[c.node].type === 'castle' ? 0 : 1);
+  const ch = Object.values(s.characters)
+    .filter((c) => c.owner === playerId && !c.finished)
+    .sort((a, b) => worth(b) - worth(a))[0];
+  if (!ch) return;
+  const name = charLabel(s, ch.id);
+  ctx.events.push({ type: 'pieceLost', playerId, kind: ch.kind, node: ch.node });
+  removePiece(ctx, ch);
+  log(ctx, `${name} is lost for the rest of the match: too many missed turns.`, 'bad', playerId);
+  if (!Object.values(s.characters).some((c) => c.owner === playerId)) putOut(ctx, playerId, 'pieces');
+  else if (finishersOf(s, playerId) >= finishersNeeded(s, playerId)) finishGame(ctx, 'temple', [playerId]);
+}
+
+/** Take a kingdom out of the match. The last kingdom standing wins; with only computer players left, nobody does. */
+export function putOut(ctx: Ctx, playerId: string, reason: 'left' | 'pieces') {
+  const s = ctx.state;
+  const p = playerOf(s, playerId);
+  if (p.out) return;
+  for (const c of Object.values(s.characters)) if (c.owner === playerId) removePiece(ctx, c);
+  p.out = true;
+  ctx.events.push({ type: 'playerOut', playerId, reason });
+  log(ctx, `${p.name} ${reason === 'left' ? 'left the match' : 'has no pieces left and is out'}.`, 'system', playerId);
+  const left = s.players.filter((x) => !x.out);
+  if (left.length === 1) finishGame(ctx, 'forfeit', [left[0].id]);
+  else if (s.players.some((x) => !x.isAI) && left.every((x) => x.isAI)) finishGame(ctx, 'ended', []);
 }
 
 export function finishGame(ctx: Ctx, reason: MatchResult['reason'], forced?: string[]) {
@@ -862,6 +914,7 @@ export function finishGame(ctx: Ctx, reason: MatchResult['reason'], forced?: str
     finalGems: Object.fromEntries(s.players.map((p) => [p.id, p.gems.length])),
   };
   ctx.events.push({ type: 'gameOver', winners: ranked.winners });
+  if (!ranked.winners.length) return log(ctx, 'The match has ended.', 'system');
   const names = ranked.winners.map((id) => playerName(s, id)).join(' & ');
   log(ctx, ranked.winners.length > 1 ? `Shared victory: ${names}!` : `${names} wins Kingdom of Four Gems!`, 'system');
 }

@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { HeroCast, Logo } from '@/components/MenuShell';
 import { RulesPanel } from '@/components/RulesPanel';
 import { SettingsPanel } from '@/components/SettingsPanel';
-import { QUICK_GOAL } from '@/engine';
 import { tutorialDone } from '@/lib/storage';
 
 export default function MainMenu() {
@@ -21,7 +20,7 @@ export default function MainMenu() {
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col items-center justify-center px-4 py-10">
       <Logo />
-      <p className="font-display mt-2 text-center text-lg text-[#2c3558] sm:text-xl">{QUICK_GOAL}</p>
+      <p className="font-display mt-2 text-center text-lg text-[#2c3558] sm:text-xl">Roll the die, move your King, Queen, Witch and Knight, and bank all four gems before your friends do. A quick match takes about 15 to 20 minutes.</p>
       <div className="mt-4">
         <HeroCast />
       </div>
@@ -48,7 +47,7 @@ export default function MainMenu() {
           </button>
         </div>
       </nav>
-      <p className="mt-8 max-w-md text-center text-sm text-[#4a5374]">2–4 players · online accounts optional for same-device play</p>
+      <p className="mt-8 max-w-md text-center text-sm text-[#4a5374]">2–4 players · no download, no account needed</p>
       <RulesPanel open={rules} onClose={() => setRules(false)} />
       <SettingsPanel open={settings} onClose={() => setSettings(false)} />
     </main>

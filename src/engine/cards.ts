@@ -274,7 +274,7 @@ export const CARDS: Record<CardType, CardDef> = {
   },
   slow_down: {
     category: 'special',
-    targets: (s, pid) => s.players.filter((p) => p.id !== pid && !p.slowed).map((p) => ({ kind: 'player', playerId: p.id })),
+    targets: (s, pid) => s.players.filter((p) => p.id !== pid && !p.slowed && !p.out).map((p) => ({ kind: 'player', playerId: p.id })),
     apply: (ctx, pid, t) => {
       if (t.kind !== 'player') return;
       playerOf(ctx.state, t.playerId).slowed = true;

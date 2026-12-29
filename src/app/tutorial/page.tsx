@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { applyAction, CHARACTER_INFO, CHARACTER_KINDS, toPlayerView, type GameAction, type GameState } from '@/engine';
 import { portrait } from '@/lib/seats';
 import { useSettings } from '@/lib/settings';
+import { count } from '@/lib/count';
 import { markTutorialDone } from '@/lib/storage';
 import { runTutorialOpponent, TUTORIAL_STEPS, TUTORIAL_YOU, unlockFixture } from '@/tutorial/steps';
 
@@ -82,7 +83,10 @@ export default function TutorialPage() {
     setState((cur) => (forward && next.keep ? cur : next.setup()));
     setComplete(false);
     setCollapsed(false);
-    if (next.finish) markTutorialDone();
+    if (next.finish) {
+      markTutorialDone();
+      count('tutorial_finished');
+    }
   }, []);
 
   // `?step=N` opens the tutorial at step N (used by the Back-to-step links and the browser tests).

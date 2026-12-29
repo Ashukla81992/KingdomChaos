@@ -220,7 +220,7 @@ export function RulesPanel({ open, onClose, activeMatch, onLeaveMatch }: RulesPa
           <div role="alert">
             <p className="mb-2 font-semibold">
               {activeMatch === 'online'
-                ? 'Replaying the tutorial leaves this online match. Your seat will be auto-played. Leave the match?'
+                ? 'Replaying the tutorial leaves this online match. Your turns will run out while you are away. Leave the match?'
                 : 'Replaying the tutorial ends this local game. Continue?'}
             </p>
             <div className="flex flex-wrap gap-2">

@@ -1,21 +1,22 @@
 'use client';
 
-import { DoorOpen, LogIn, LogOut, Plus, UserPlus } from 'lucide-react';
+import { DoorOpen, LogIn, LogOut, Play, Plus, UserPlus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { MenuShell } from '@/components/MenuShell';
-import { ROOM_CONFIG, type MatchPace } from '@/engine';
+import { DEFAULT_PACE, ROOM_CONFIG, type MatchPace } from '@/engine';
 import {
   createOnlineRoom,
   fetchAuthProviders,
   fetchMe,
+  guestAccount,
   joinOnlineRoom,
   loginAccount,
   logoutAccount,
   registerAccount,
   type AccountInfo,
 } from '@/lib/onlineClient';
-import { savedPace, savePace } from '@/lib/storage';
+import { savedName, savedPace, saveName, savePace } from '@/lib/storage';
 import { TimerChoice } from '@/components/TimerChoice';
 
 function GoogleMark() {
@@ -33,12 +34,13 @@ function OnlineForms() {
   const router = useRouter();
   const params = useSearchParams();
   const [account, setAccount] = useState<AccountInfo | null>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
+  const [guestName, setGuestName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [seatCount, setSeatCount] = useState(2);
-  const [pace, setPace] = useState<MatchPace>('untimed');
+  const [pace, setPace] = useState<MatchPace>(DEFAULT_PACE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loadingMe, setLoadingMe] = useState(true);
@@ -48,6 +50,8 @@ function OnlineForms() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCode((params.get('code') ?? '').toUpperCase());
     setPace(savedPace());
+    setGuestName(savedName());
+    if (params.get('mode') === 'login') setAuthMode('login');
     const authError = params.get('authError');
     if (authError) setError(authError === 'google-off' ? 'Google sign-in is not set up yet. Use a username and password instead.' : 'Google sign-in did not finish. Please try again.');
     void fetchAuthProviders().then((r) => setGoogleOn(r.ok && r.data.google));
@@ -66,6 +70,17 @@ function OnlineForms() {
     if (!r.ok) return setError(r.error);
     setAccount(r.data.account);
     setPassword('');
+  };
+
+  const playAsGuest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy('guest');
+    const r = await guestAccount(guestName);
+    setBusy(null);
+    if (!r.ok) return setError(r.error);
+    saveName(guestName.trim());
+    setAccount(r.data.account);
   };
 
   const signOut = async () => {
@@ -106,6 +121,17 @@ function OnlineForms() {
   if (!account) {
     return (
       <div className="space-y-4">
+        <form className="panel space-y-3 p-5" onSubmit={playAsGuest} data-guest-form>
+          <h3 className="text-lg font-semibold">Play as a guest</h3>
+          <label className="block">
+            <span className="font-display mb-1 block font-semibold">Your name</span>
+            <input className="field" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={16} autoComplete="nickname" placeholder="Leave empty for a guest name" />
+          </label>
+          <button className="btn btn-primary w-full text-lg" type="submit" disabled={!!busy}>
+            <Play size={20} aria-hidden="true" /> {busy === 'guest' ? 'One moment…' : 'Play now'}
+          </button>
+          <p className="text-sm text-[#4a5374]">No password. Your seat stays in this browser; make an account below to come back on another device.</p>
+        </form>
         <form className="panel space-y-4 p-5" onSubmit={auth}>
           <h3 className="text-lg font-semibold">{authMode === 'register' ? 'Create an account' : 'Sign in'}</h3>
           <p className="text-sm text-[#4a5374]">Online rooms save your seat — sign in on any device to resume.</p>
@@ -129,9 +155,9 @@ function OnlineForms() {
             <span className="font-display mb-1 block font-semibold">Password</span>
             <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={6} required />
           </label>
-          <button className="btn btn-primary w-full" type="submit" disabled={!!busy}>
+          <button className="btn btn-blue w-full" type="submit" disabled={!!busy}>
             {authMode === 'register' ? <UserPlus size={20} aria-hidden="true" /> : <LogIn size={20} aria-hidden="true" />}
-            {busy ? 'Working…' : authMode === 'register' ? 'Create account' : 'Sign in'}
+            {busy === authMode ? 'Working…' : authMode === 'register' ? 'Create account' : 'Sign in'}
           </button>
           <button type="button" className="btn btn-ghost w-full" onClick={() => setAuthMode(authMode === 'register' ? 'login' : 'register')}>
             {authMode === 'register' ? 'Already have an account? Sign in' : 'Need an account? Register'}
@@ -170,7 +196,7 @@ function OnlineForms() {
               ))}
             </div>
           </fieldset>
-          <TimerChoice value={pace} onChange={setPace} />
+          <TimerChoice value={pace} onChange={setPace} online />
           <button className="btn btn-primary w-full" onClick={create} disabled={!!busy}>
             <Plus size={20} aria-hidden="true" /> {busy === 'create' ? 'Creating…' : 'Create room'}
           </button>

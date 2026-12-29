@@ -4,7 +4,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom-chaos.verc
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/room/', '/api/'] },
+    rules: { userAgent: '*', allow: '/', disallow: ['/room/', '/api/', '/stats'] },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

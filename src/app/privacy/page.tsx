@@ -14,8 +14,12 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h3 className="text-lg font-semibold">Your account</h3>
           <p className="text-sm">
-            Playing online needs a username and password (or Google sign-in). We keep your username, a scrambled copy of your password, and the online rooms you are playing in. Practice, the tutorial and hot-seat games stay in your own browser.
+            Playing online needs a username and password (or Google sign-in), or just a name if you play as a guest. We keep your username, a scrambled copy of your password, and the online rooms you are playing in. Practice, the tutorial and hot-seat games stay in your own browser.
           </p>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-lg font-semibold">Counting</h3>
+          <p className="text-sm">We count how many visits, rooms, joins and finished games there are each day. These are plain totals: they are not linked to you, your account or your device.</p>
         </section>
         <section className="space-y-2">
           <h3 className="text-lg font-semibold">Text chat</h3>

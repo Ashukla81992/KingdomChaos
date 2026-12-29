@@ -4,6 +4,7 @@ import {
   GEM_NAMES,
   aGem,
   charLabel,
+  finishersNeeded,
   getBoard,
   nodeName,
   type GameEvent,
@@ -208,9 +209,39 @@ export function explainEvents(view: PlayerView, events: GameEvent[] = view.lastE
         cards.push({
           kind: 'finished',
           title: 'Piece finished!',
-          why: `${piece(view, e.characterId)} entered the Crown Temple (${e.count} of ${view.config.finishersToWin})`,
-          now: e.count >= view.config.finishersToWin ? 'That kingdom wins the match.' : 'Get the rest of the house into the temple.',
+          why: `${piece(view, e.characterId)} entered the Crown Temple (${e.count} of ${finishersNeeded(view, e.playerId)})`,
+          now: e.count >= finishersNeeded(view, e.playerId) ? 'That kingdom wins the match.' : 'Get the rest of the house into the temple.',
           tone: 'gold',
+        });
+        break;
+      case 'turnMissed': {
+        const mine = me === e.playerId;
+        const toGo = e.limit > 0 ? e.limit - (e.missed % e.limit) : 0;
+        cards.push({
+          kind: 'turnMissed',
+          title: mine ? 'You missed a turn' : `${who(view, e.playerId)} missed a turn`,
+          why: 'The turn timer ran out',
+          now: !e.limit || e.missed % e.limit === 0 ? 'Play passes on.' : `${toGo} more missed ${toGo === 1 ? 'turn costs' : 'turns cost'} ${mine ? 'you' : 'them'} a piece.`,
+          tone: mine ? 'bad' : 'warn',
+        });
+        break;
+      }
+      case 'pieceLost':
+        cards.push({
+          kind: 'pieceLost',
+          title: `${me === e.playerId ? 'You lose your' : `${who(view, e.playerId)} loses their`} ${CHARACTER_INFO[e.kind].name}`,
+          why: 'Too many missed turns',
+          now: 'That piece is gone for the rest of the match. Any gems it carried lie where it stood.',
+          tone: 'bad',
+        });
+        break;
+      case 'playerOut':
+        cards.push({
+          kind: 'playerOut',
+          title: `${who(view, e.playerId)} ${me === e.playerId ? 'are' : 'is'} out`,
+          why: e.reason === 'left' ? 'Left the match' : 'No pieces left',
+          now: 'The others play on.',
+          tone: 'warn',
         });
         break;
       case 'edgeChanged': {

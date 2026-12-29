@@ -28,6 +28,12 @@ export function templeBlockers(s: VictoryState, characterId: string): string[] {
   return reasons;
 }
 
+/** How many pieces this kingdom must bring to the temple: the usual number, or every piece it still has if it lost some. */
+export function finishersNeeded(s: Pick<BoardState, 'characters' | 'config'>, playerId: string): number {
+  const left = Object.values(s.characters).filter((c: Character) => c.owner === playerId).length;
+  return Math.max(1, Math.min(s.config.finishersToWin ?? 4, left));
+}
+
 /** How many of this kingdom's pieces have entered the Crown Temple. */
 export function finishersOf(s: Pick<BoardState, 'characters'>, playerId: string): number {
   return Object.values(s.characters).filter((c: Character) => c.owner === playerId && c.finished).length;

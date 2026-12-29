@@ -111,10 +111,14 @@ interface Props {
   tutorial?: TutorialHooks;
   /** [A5] Host-only control to end an online match early (confirmed by the caller). */
   hostEndMatch?: { label: string; onClick: () => void; busy?: boolean };
+  /** Online: give up the seat for good (their pieces come off the board). */
+  onForfeit?: () => void | Promise<void>;
 }
 
 /** The current player gets a "what to do next" hint after this long with nothing happening on their turn. */
 const IDLE_HINT_MS = 2 * 60 * 1000;
+/** With a turn clock the hint must come well before the turn is lost. */
+const IDLE_HINT_TIMED_MS = 60 * 1000;
 
 const STALE = /out of date/i;
 
@@ -213,7 +217,7 @@ function locationTip(node: NodeDef, view: PlayerView): string {
   return parts.filter(Boolean).join(' ');
 }
 
-export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch }: Props) {
+export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch, onForfeit }: Props) {
   const { view, send, mode } = controller;
   const { reducedMotion, play, settings, update } = useSettings();
   const uiScale = useUiScale();
@@ -423,7 +427,18 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
     const who = (pid: string) => (pid === me ? 'You' : (view.players.find((p) => p.id === pid)?.name ?? 'Someone'));
     const news: Omit<Banner, 'id'>[] = [];
     for (const e of ev) {
-      if (e.type === 'pickedUp') {
+      if (e.type === 'turnMissed') {
+        const at = e.limit ? ((e.missed - 1) % e.limit) + 1 : 0;
+        lines.push(`${who(e.playerId)} missed a turn.`);
+        if (e.playerId === me) news.push({ title: 'TURN MISSED', sub: e.limit ? `${at} of ${e.limit}. ${at === e.limit - 1 ? 'Miss one more and you lose a piece!' : `At ${e.limit} you lose a piece.`}` : 'The turn timer ran out.', tone: 'bad' });
+      } else if (e.type === 'pieceLost') {
+        fx.push({ id: ++fxId.current, node: e.node, text: `${CHARACTER_INFO[e.kind].name} lost`, tone: 'bad' });
+        lines.push(`${who(e.playerId)} lost the ${CHARACTER_INFO[e.kind].name}.`);
+        news.push({ title: e.playerId === me ? `YOU LOST YOUR ${CHARACTER_INFO[e.kind].name.toUpperCase()}` : `${who(e.playerId)} lost a piece`, sub: 'Too many missed turns.', tone: 'bad' });
+      } else if (e.type === 'playerOut') {
+        lines.push(`${who(e.playerId)} ${e.reason === 'left' ? 'left the match' : 'ran out of pieces'}.`);
+        if (e.playerId !== me) news.push({ title: `${who(e.playerId)} ${e.reason === 'left' ? 'left the match' : 'is out'}`, sub: 'Their pieces are off the board.', tone: 'bad' });
+      } else if (e.type === 'pickedUp') {
         const c = view.characters[e.characterId];
         if (!e.from) fx.push({ id: ++fxId.current, node: c.node, text: `${GEM_NAMES[e.gem]} picked up`, tone: 'good' });
         lines.push(`${nm(e.characterId)} ${e.from ? 'took' : 'picked up'} ${aGem(e.gem)}.`);
@@ -989,7 +1004,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
   const [idle, setIdle] = useState<{ key: string; since: number; dismissed: boolean }>({ key: '', since: now, dismissed: false });
   if (idle.key !== idleKey) setIdle({ key: idleKey, since: now, dismissed: false });
   const idleHint =
-    idleStage && !idle.dismissed && idle.key === idleKey && now - idle.since >= IDLE_HINT_MS
+    idleStage && !idle.dismissed && idle.key === idleKey && now - idle.since >= (view.turn.deadline ? Math.min(IDLE_HINT_TIMED_MS, view.config.turnDurationMs / 2) : IDLE_HINT_MS)
       ? idleStage === 'roll'
         ? 'Still there? Tap Roll the die to start your turn. You can also play a card first.'
         : idleStage === 'move'
@@ -1684,7 +1699,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
       </div>
       <AnimateToast text={toast} />
       {finished && view.result && <ResultsOverlay view={view} primary={results?.primary} secondary={results?.secondary} />}
-      {mode !== 'tutorial' && <TurnHowTo matchKey={matchKey} starting={playing && view.turn.round <= 1} />}
+      {mode !== 'tutorial' && <TurnHowTo matchKey={matchKey} starting={playing && view.turn.round <= 1} turnMinutes={mode === 'online' ? view.config.turnDurationMs / 60_000 : 0} />}
       <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} activeMatch={mode === 'tutorial' ? null : mode === 'online' ? 'online' : 'local'} onLeaveMatch={onExit} />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <Modal open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Rules & Guide">
@@ -1723,16 +1738,34 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
         </ul>
       </Modal>
       <Modal open={leaveOpen} onClose={() => setLeaveOpen(false)} title="Leave this match?">
-        <p className="mb-4">You can come back to an online room from the same tab. A local game stays on this screen until you leave.</p>
-        <div className="flex gap-2">
+        <p className="mb-4">
+          {onForfeit
+            ? 'Step away and you keep your seat: open the room link again to come back. Your turns still run out while you are gone. Or leave for good, and your pieces come off the board.'
+            : mode === 'online'
+              ? 'You can open the room link again to come back.'
+              : 'Your game is saved in this browser, so you can resume it later.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {onForfeit && (
+            <button
+              className="btn btn-danger"
+              onClick={() => {
+                setLeaveOpen(false);
+                void onForfeit();
+              }}
+              data-leave-for-good
+            >
+              Leave for good
+            </button>
+          )}
           <button
-            className="btn btn-danger"
+            className={onForfeit ? 'btn btn-ghost' : 'btn btn-danger'}
             onClick={() => {
               setLeaveOpen(false);
               void onExit();
             }}
           >
-            Leave
+            {onForfeit ? 'Step away' : 'Leave'}
           </button>
           <button className="btn btn-ghost" onClick={() => setLeaveOpen(false)}>
             Stay

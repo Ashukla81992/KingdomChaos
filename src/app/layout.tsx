@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/fredoka';
 import '@fontsource-variable/nunito';
 import './globals.css';
+import { VisitCounter } from '@/components/VisitCounter';
 import { SettingsProvider } from '@/lib/settings';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom-chaos.vercel.app';
@@ -80,6 +81,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <VisitCounter />
         <SettingsProvider>{children}</SettingsProvider>
       </body>
     </html>

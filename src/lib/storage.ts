@@ -1,5 +1,5 @@
 /** Small, SSR-safe localStorage helpers. */
-import type { GameState, MatchPace } from '@/engine';
+import { DEFAULT_PACE, isMatchPace, type GameState, type MatchPace } from '@/engine';
 
 export function readJSON<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -27,12 +27,13 @@ export const markTutorialDone = () => {
   } catch {}
 };
 
-const PACE_KEY = 'kc:pace';
-/** The last chosen match length. No limit is the default. */
+// v2: every earlier visitor had the old default (no limit) stored, chosen or not.
+const PACE_KEY = 'kc:pace:v2';
+/** The last chosen match length. A quick match is the default. */
 export const savedPace = (): MatchPace => {
-  if (typeof window === 'undefined') return 'untimed';
+  if (typeof window === 'undefined') return DEFAULT_PACE;
   const v = window.localStorage.getItem(PACE_KEY);
-  return v === 'clock' || v === 'rounds' ? v : 'untimed';
+  return isMatchPace(v) ? v : DEFAULT_PACE;
 };
 export const savePace = (p: MatchPace) => {
   try {

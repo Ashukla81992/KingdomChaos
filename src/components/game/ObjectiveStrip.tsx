@@ -31,6 +31,9 @@ export function stillNeeded(view: PlayerView, playerId: string): string {
 
 export const bestLap = (view: PlayerView, playerId: string) => Math.max(0, ...Object.values(view.characters).filter((c) => c.owner === playerId).map((c) => c.lap));
 
+/** Missed turns towards the next lost piece: 5 of 5 right after losing one, then 1 of 5 again. */
+const missedNow = (missed: number, limit: number) => ((missed - 1) % limit) + 1;
+
 /** The always-visible goal: gems, cut, lap, Royal Path, and a compact line for every rival. */
 export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: string | null; presence?: Record<string, Presence> }) {
   const you = view.players.find((p) => p.id === me);
@@ -38,6 +41,7 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
   const open = !!you && finalUnlocked(view, you.id);
   const states = you ? gemStates(view, you.id) : null;
   const cut = !!you && (view.stats[you.id]?.cuts ?? 0) >= view.config.cutsRequired;
+  const limit = view.config.missesPerLostPiece ?? 0;
   const lap = you ? bestLap(view, you.id) : 0;
   return (
     <div className="flex flex-col gap-1.5 px-2 pb-1.5 sm:px-4" data-objectives>
@@ -62,15 +66,23 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
                 );
               })}
             </ul>
+            {!view.config.gemsWin && (<>
             <span className={`flex items-center gap-1 text-xs font-bold ${cut ? 'text-[#155c36]' : 'text-[#6b7086]'}`} data-cut={cut ? 'done' : 'needed'}>
               <Swords size={14} aria-hidden="true" /> Cut {cut ? <Check size={12} aria-hidden="true" /> : '○'}
             </span>
             <span className={`flex items-center gap-1 text-xs font-bold ${lap >= 4 ? 'text-[#155c36]' : 'text-[#6b7086]'}`} data-lap={lap} title="Most house plates touched by any one of your pieces. A lap is all four, in any order.">
               <RotateCw size={13} aria-hidden="true" /> Plates {lap}/4 {lap >= 4 && <Check size={12} aria-hidden="true" />}
             </span>
-            <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${open ? 'bg-[#ffcf33] text-[#5a3d00]' : 'bg-[#1d2440] text-white'}`} data-final={open ? 'open' : 'locked'}>
+            </>)}
+            {view.config.gemsWin && <span className="rounded-full bg-[#1d2440] px-2 py-0.5 text-xs font-extrabold text-white" data-quick-goal>First to 4 gems wins</span>}
+            {!!you.missed && limit > 0 && (
+              <span className="rounded-full bg-[#ffe0d6] px-2 py-0.5 text-xs font-extrabold text-[#8c2a10]" data-missed={you.missed} title={`Every ${limit} missed turns cost you a piece`}>
+                Missed turns {missedNow(you.missed, limit)}/{limit}
+              </span>
+            )}
+            {!view.config.gemsWin && <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${open ? 'bg-[#ffcf33] text-[#5a3d00]' : 'bg-[#1d2440] text-white'}`} data-final={open ? 'open' : 'locked'}>
               {open ? <Crown size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />} Royal Path {open ? 'OPEN' : 'LOCKED'}
-            </span>
+            </span>}
           </div>
         )}
         <ul className="flex min-w-0 gap-1.5 overflow-x-auto" aria-label="Players">
@@ -94,10 +106,11 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
                   aria-label={`${p.name} (${t.kingdom}): ${p.gems.length} of ${view.config.gemsRequired} gems banked${GEM_KINDS.some((k) => st[k] === 'carrying') ? `, carrying ${GEM_KINDS.filter((k) => st[k] === 'carrying').map((k) => GEM_NAMES[k]).join(', ')}` : ''}${pCut ? ', cut made' : ''}, best piece ${pLap} of 4 plates${pOpen ? ', Royal Path open' : ''}${active ? ', playing now' : ''}`}
                 >
                   <EmblemBadge theme={t} size={20} />
-                  <span className="max-w-[7rem] truncate font-semibold">
+                  <span className="max-w-[11rem] truncate font-semibold">
                     {p.name}
                     {p.isAI && <span className="text-[#6b7086]"> · AI</span>}
-                    {away && <span className="text-[#8c2a10]"> · away</span>}
+                    {p.out ? <span className="text-[#8c2a10]"> · out</span> : away && <span className="text-[#8c2a10]"> · away</span>}
+                    {!p.out && !!p.missed && limit > 0 && <span className="text-[#8c2a10]"> · missed {missedNow(p.missed, limit)}/{limit}</span>}
                   </span>
                   <span className="flex gap-0.5" aria-hidden="true">
                     {GEM_KINDS.map((k) => (

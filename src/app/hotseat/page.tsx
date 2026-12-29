@@ -10,8 +10,9 @@ import { MapModeChoice } from '@/components/MapModeChoice';
 import { MenuShell } from '@/components/MenuShell';
 import { CROWN_QUEST, ROOM_CONFIG, type GameState } from '@/engine';
 import { seatTheme } from '@/lib/seats';
+import { count } from '@/lib/count';
 import { clearLocalSave, loadLocalSave, savedPace, savePace, type LocalSave } from '@/lib/storage';
-import { paceConfig, type MatchPace } from '@/engine';
+import { DEFAULT_PACE, paceConfig, type MatchPace } from '@/engine';
 import { useLocalGame, type LocalSetup } from '@/lib/useLocalGame';
 
 type Handoff =
@@ -21,7 +22,7 @@ type Handoff =
 export default function HotseatPage() {
   const router = useRouter();
   const [names, setNames] = useState(['Player 1', 'Player 2']);
-  const [timers, setTimers] = useState<MatchPace>('untimed');
+  const [timers, setTimers] = useState<MatchPace>(DEFAULT_PACE);
   const [setup, setSetup] = useState<LocalSetup | null>(null);
   const [resume, setResume] = useState<LocalSave | null>(null);
   const [revealed, setRevealed] = useState<Handoff | null>(null);
@@ -136,7 +137,7 @@ export default function HotseatPage() {
               <p className="mt-1 text-[#4a5374]">
                 {pendingTrade
                   ? `${current.name} has a trade offer to answer. Hands stay hidden until they are ready.`
-                  : `Hands stay hidden until ${current.name} is ready.${view.config.turnDurationMs > 0 ? ' The turn timer is already running.' : ' There is no timer.'}`}
+                  : `Hands stay hidden until ${current.name} is ready.${view.config.turnDurationMs > 0 ? ' The turn timer is already running.' : ' There is no turn timer.'}`}
               </p>
               <button
                 className="btn btn-primary mt-4 w-full text-lg"
@@ -160,6 +161,7 @@ export default function HotseatPage() {
 
   const start = (e: React.FormEvent) => {
     e.preventDefault();
+    count('same_device_started');
     savePace(timers);
     clearLocalSave();
     setResume(null);

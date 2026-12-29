@@ -258,6 +258,10 @@ export interface PlayerState {
   alchemyUsed?: GemKind[];
   /** Took its one Diamond from the Crystal Mine Tunnel. */
   mined?: boolean;
+  /** Turns lost to the clock so far (only counted when `config.timeoutSkips` is on). */
+  missed?: number;
+  /** Left the match, or lost every piece. Takes no more turns and cannot win. */
+  out?: boolean;
 }
 
 export type CardCategory = 'map' | 'power' | 'special';
@@ -393,8 +397,8 @@ export interface PlayerStats {
 
 export interface MatchResult {
   winners: string[];
-  /** `ended`: the online host ended the match (no winner). */
-  reason: 'temple' | 'timer' | 'rounds' | 'ended';
+  /** `gems`: quick match, every gem banked. `forfeit`: every rival is out. `ended`: the online host ended the match (no winner). */
+  reason: 'temple' | 'gems' | 'timer' | 'rounds' | 'forfeit' | 'ended';
   tieBreak: null | 'cut' | 'shared';
   durationMs: number;
   turns: number;
@@ -520,6 +524,12 @@ export type GameEvent =
       nextIntent: BattleIntent | null;
     }
   | { type: 'battleEnded'; battleId: number; monster: MonsterId; characterId: string; outcome: 'won' | 'lost' | 'retreated'; to: string; reward?: string }
+  /** The turn ran out of time and was lost. `missed`: how many so far; `limit`: how many cost a piece (0: none). */
+  | { type: 'turnMissed'; playerId: string; missed: number; limit: number }
+  /** A kingdom lost a piece for the rest of the match (it is no longer in `characters`). */
+  | { type: 'pieceLost'; playerId: string; kind: CharacterKind; node: string }
+  /** A kingdom is out: its player left, or it has no pieces left. */
+  | { type: 'playerOut'; playerId: string; reason: 'left' | 'pieces' }
   | { type: 'gameOver'; winners: string[] };
 
 export interface GameState {

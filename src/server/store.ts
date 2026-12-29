@@ -37,6 +37,8 @@ export interface RoomRecord {
   endedAt: number | null;
   expiresAt: number;
   createdAt: number;
+  /** When each seated player last polled (playerId to ms). Kept apart from `version`: it changes without a move. */
+  seen?: Record<string, number>;
 }
 
 export interface NewChatMessage {
@@ -90,6 +92,8 @@ export interface Store {
   saveRoom(room: RoomRecord): Promise<RoomRecord>;
   /** Push expiry forward (never backward) without touching game state. Used as a presence heartbeat. */
   touchRoom(code: string, expiresAt: number): Promise<void>;
+  /** Note that a player is here (their latest poll), without touching the version. */
+  markSeen(code: string, playerId: string, at: number): Promise<void>;
   deleteRoom(code: string): Promise<void>;
   deleteExpired(now: number): Promise<number>;
 
@@ -110,6 +114,17 @@ export interface Store {
   takeSignals(roomCode: string, to: string, now: number): Promise<VoiceSignal[]>;
 
   addReport(report: PlayerReport): Promise<void>;
+
+  /** Add one to a day's counter. Only totals are kept: no account, room or device. */
+  bump(name: string, day: string): Promise<void>;
+  /** Every counter from `sinceDay` (YYYY-MM-DD) on. */
+  counts(sinceDay: string): Promise<DailyCount[]>;
+}
+
+export interface DailyCount {
+  day: string;
+  name: string;
+  count: number;
 }
 
 const TWO_H = 2 * 60 * 60 * 1000;
@@ -129,6 +144,9 @@ export function resultExpiresAt(endedAt: number) {
 
 /** Google-only accounts have no password; this marker never verifies (see verifyPassword). */
 export const GOOGLE_ONLY_PASS_HASH = 'google$';
+
+/** Guests have no password either: their browser's session cookie is the only way in. */
+export const GUEST_PASS_HASH = 'guest$';
 
 /** Usernames to try for a new Google account: the name itself, then with a short number. */
 export function googleUsernameCandidates(preferredName: string): string[] {
@@ -150,6 +168,7 @@ export class MemoryStore implements Store {
   signals = new Map<string, Array<VoiceSignal & { to: string }>>();
   private signalSeq = 0;
   reports: PlayerReport[] = [];
+  daily = new Map<string, DailyCount>();
 
   async createAccount(username: string, passHash: string): Promise<Account> {
     const key = username.toLowerCase();
@@ -209,6 +228,11 @@ export class MemoryStore implements Store {
   async touchRoom(code: string, expiresAt: number) {
     const cur = this.rooms.get(code.toUpperCase());
     if (cur && cur.expiresAt < expiresAt) cur.expiresAt = expiresAt;
+  }
+
+  async markSeen(code: string, playerId: string, at: number) {
+    const cur = this.rooms.get(code.toUpperCase());
+    if (cur) cur.seen = { ...cur.seen, [playerId]: at };
   }
 
   async deleteRoom(code: string) {
@@ -285,6 +309,16 @@ export class MemoryStore implements Store {
   async addReport(report: PlayerReport) {
     this.reports.push({ ...report });
   }
+
+  async bump(name: string, day: string) {
+    const row = this.daily.get(`${day}:${name}`) ?? { day, name, count: 0 };
+    row.count++;
+    this.daily.set(`${day}:${name}`, row);
+  }
+
+  async counts(sinceDay: string) {
+    return [...this.daily.values()].filter((r) => r.day >= sinceDay).map((r) => ({ ...r }));
+  }
 }
 
 function publicChat(m: ChatMessage): ChatMessage {
@@ -328,6 +362,8 @@ export class PostgresStore implements Store {
 
   async createAccount(username: string, passHash: string): Promise<Account> {
     await this.ensureSchema();
+    // The unique index is case-sensitive, but sign-in is not: "bob" must not be able to shadow "Bob".
+    if (await this.findAccountByUsername(username)) throw Object.assign(new Error('That username is taken.'), { code: 'USERNAME_TAKEN' });
     const id = `a_${randomUUID().slice(0, 12)}`;
     try {
       const [row] = await this.sql<{ id: string; username: string; pass_hash: string; created_at: Date }[]>`
@@ -453,6 +489,26 @@ export class PostgresStore implements Store {
       UPDATE kc_rooms SET expires_at = ${new Date(expiresAt)}
       WHERE code = ${code.toUpperCase()} AND expires_at < ${new Date(expiresAt)}
     `;
+  }
+
+  async markSeen(code: string, playerId: string, at: number) {
+    await this.ensureSchema();
+    await this.sql`
+      UPDATE kc_rooms SET seen = seen || jsonb_build_object(${playerId}::text, ${at}::bigint) WHERE code = ${code.toUpperCase()}
+    `;
+  }
+
+  async bump(name: string, day: string) {
+    await this.ensureSchema();
+    await this.sql`
+      INSERT INTO kc_daily (day, name, count) VALUES (${day}, ${name}, 1)
+      ON CONFLICT (day, name) DO UPDATE SET count = kc_daily.count + 1
+    `;
+  }
+
+  async counts(sinceDay: string) {
+    await this.ensureSchema();
+    return [...(await this.sql<DailyCount[]>`SELECT day, name, count FROM kc_daily WHERE day >= ${sinceDay} ORDER BY day DESC, name`)];
   }
 
   async deleteRoom(code: string) {
@@ -584,6 +640,7 @@ interface PgRoom {
   ended_at: Date | null;
   expires_at: Date;
   created_at: Date;
+  seen: Record<string, number> | null;
 }
 
 function fromPg(row: PgRoom): RoomRecord {
@@ -601,6 +658,7 @@ function fromPg(row: PgRoom): RoomRecord {
     endedAt: row.ended_at ? row.ended_at.getTime() : null,
     expiresAt: row.expires_at.getTime(),
     createdAt: row.created_at.getTime(),
+    seen: row.seen ?? {},
   };
 }
 

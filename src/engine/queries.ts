@@ -18,7 +18,7 @@ import {
   playerOf,
   type MoveOption,
 } from './rules';
-import { finishersOf, royalPathOpen } from './victory';
+import { finishersNeeded, finishersOf, royalPathOpen } from './victory';
 import { PERMANENT_TRAITS, wardReason } from './protection';
 import type { BoardState, CardInstance, CardTarget, Character, GameAction, PlayerStats } from './types';
 
@@ -304,14 +304,16 @@ export function objectiveText(s: QueryState, playerId: string): string {
   const p = playerOf(s, playerId);
   const cuts = s.stats[playerId]?.cuts ?? 0;
   const finished = finishersOf(s, playerId);
-  if (finished >= s.config.finishersToWin) return 'Victory — your kingdom holds the Crown Temple.';
+  const need = finishersNeeded(s, playerId);
+  if (finished >= need) return 'Victory — your kingdom holds the Crown Temple.';
   if (royalPathOpen(s, playerId)) {
     const needCut = cuts < s.config.cutsRequired;
     const ready = Object.values(s.characters).filter((c) => c.owner === playerId && !c.finished && c.plates.length >= 4);
-    if (needCut) return `Royal Path open — make a capture, then bring marked pieces to the temple (${finished}/${s.config.finishersToWin} in).`;
-    if (ready.length) return `Royal Path open — race marked pieces to the Crown Temple (${finished}/${s.config.finishersToWin} in).`;
-    return `Royal Path open — touch all four house plates, then enter the temple (${finished}/${s.config.finishersToWin} in).`;
+    if (needCut) return `Royal Path open — make a capture, then bring marked pieces to the temple (${finished}/${need} in).`;
+    if (ready.length) return `Royal Path open — race marked pieces to the Crown Temple (${finished}/${need} in).`;
+    return `Royal Path open — touch all four house plates, then enter the temple (${finished}/${need} in).`;
   }
   const left = s.config.gemsRequired - p.gems.length;
+  if (s.config.gemsWin) return `Bank ${left} more gem kind${left === 1 ? '' : 's'} at your ${houseOf(s, playerId).name} gate to win.`;
   return `Bank ${left} more gem kind${left === 1 ? '' : 's'} to open your ${houseOf(s, playerId).name} Royal Path.`;
 }

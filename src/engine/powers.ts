@@ -172,7 +172,7 @@ export function powerOptions(s: PowerView, playerId: string): PowerOptionInfo[] 
 
   {
     const give = player ? spareGems(player) : [];
-    const recipients = s.players.filter((p) => p.id !== playerId).map((p) => p.id);
+    const recipients = s.players.filter((p) => p.id !== playerId && !p.out).map((p) => p.id);
     const queen = queenOf(s, playerId);
     let reason = 'Diplomacy can offer a spare gem.';
     let usable = false;
@@ -301,7 +301,7 @@ function applyOfferTrade(ctx: Ctx, playerId: string, to: string, give: GemKind, 
   if (!s.turn.moved.includes(queen.id)) return 'Move your Queen this turn before offering a trade.';
   if (s.turn.diplomacyUsed) return 'You already made a Diplomacy offer this turn.';
   if (to === playerId) return 'Offer Diplomacy to another kingdom.';
-  if (!s.players.some((p) => p.id === to)) return 'That kingdom is not in this match.';
+  if (!s.players.some((p) => p.id === to && !p.out)) return 'That kingdom is not in this match.';
   const offerer = playerOf(s, playerId);
   ensureBank(offerer);
   if ((offerer.bank[give] ?? 0) < 2) return 'You need a spare banked gem to offer (two copies of that kind).';

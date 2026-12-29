@@ -34,6 +34,15 @@ export async function registerAccount(username: string, password: string) {
   return api<{ account: AccountInfo }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, password }) });
 }
 
+export async function guestAccount(name: string) {
+  return api<{ account: AccountInfo }>('/api/auth/guest', { method: 'POST', body: JSON.stringify({ name }) });
+}
+
+/** Leave a room or match for good; in the lobby the host may pass another player's id to remove them. */
+export async function leaveOnlineRoom(code: string, playerId?: string) {
+  return api<{ ok: true }>(`/api/rooms/${encodeURIComponent(code)}/leave`, { method: 'POST', body: JSON.stringify({ playerId }) });
+}
+
 export async function loginAccount(username: string, password: string) {
   return api<{ account: AccountInfo }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
 }
@@ -93,6 +102,7 @@ export async function sendOnlineAction(code: string, action: GameAction, version
 const POLL_MS = 1500;
 /** Faster polling while a voice call is being set up, so it connects in a couple of seconds. */
 const FAST_POLL_MS = 400;
+const CLOSED_POLL_MS = 20_000;
 /** Chat lines kept on screen; older ones scroll away. */
 const CHAT_KEEP = 200;
 
@@ -139,7 +149,7 @@ export function useOnlineRoom(code: string) {
   const refresh = useCallback(async () => {
     const r = await getOnlineRoom(code, chatAfterRef.current);
     if (!r.ok) {
-      if (r.status === 410 || r.status === 404) setError(r.error);
+      if (r.status === 410 || r.status === 404 || r.status === 403) setError(r.error);
       setConnection(r.status === 0 ? 'offline' : 'reconnecting');
       return r;
     }
@@ -168,9 +178,11 @@ export function useOnlineRoom(code: string) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async () => {
       if (cancelled) return;
-      await refresh();
+      const r = await refresh();
       if (cancelled) return;
-      timer = setTimeout(loop, Date.now() < fastUntil.current ? FAST_POLL_MS : POLL_MS);
+      // A closed room, or one that started without you, rarely comes back: ask only now and then.
+      const closed = !r.ok && (r.status === 403 || r.status === 404 || r.status === 410);
+      timer = setTimeout(loop, closed ? CLOSED_POLL_MS : Date.now() < fastUntil.current ? FAST_POLL_MS : POLL_MS);
     };
     void loop();
     return () => {
@@ -209,6 +221,13 @@ export function useOnlineRoom(code: string) {
     [applyPayload, code],
   );
 
+  /** Take a seat (the invite link), then show the room as a player. */
+  const join = useCallback(async () => {
+    const r = await joinOnlineRoom(code);
+    if (r.ok) applyPayload(r.data);
+    return r;
+  }, [applyPayload, code]);
+
   const start = useCallback(
     async (pace?: MatchPace) => {
       const r = await startOnlineRoom(code, pace);
@@ -244,5 +263,5 @@ export function useOnlineRoom(code: string) {
   }, []);
   const report = useCallback((playerId: string, reason: string) => reportOnlinePlayer(code, playerId, reason), [code]);
 
-  return { lobby, view, connection, error, send, start, endMatch, refresh, clockSkew, chat, sendChat, onSignals, sendSignal, pollFast, report };
+  return { lobby, view, connection, error, send, join, start, endMatch, refresh, clockSkew, chat, sendChat, onSignals, sendSignal, pollFast, report };
 }

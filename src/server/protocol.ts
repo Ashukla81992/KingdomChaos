@@ -25,6 +25,10 @@ export interface RoomLobbyView {
     ready: boolean;
     isHost: boolean;
     isYou: boolean;
+    /** Has not checked in for a while (closed the tab, lost the connection). */
+    away: boolean;
+    /** Left the match for good. */
+    left: boolean;
   }>;
   activityAt: number;
   endedAt: number | null;
