@@ -3,6 +3,7 @@
 import { BookOpen, Bot, GraduationCap, Monitor, Settings, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { AboutGame } from '@/components/site/AboutGame';
 import { HeroCast, Logo } from '@/components/MenuShell';
 import { RulesPanel } from '@/components/RulesPanel';
 import { SettingsPanel } from '@/components/SettingsPanel';
@@ -51,6 +52,7 @@ export default function MainMenu() {
       <p className="mt-8 max-w-md text-center text-sm text-[#4a5374]">2–4 players · online accounts optional for same-device play</p>
       <RulesPanel open={rules} onClose={() => setRules(false)} />
       <SettingsPanel open={settings} onClose={() => setSettings(false)} />
+      <AboutGame />
     </main>
   );
 }

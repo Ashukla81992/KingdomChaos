@@ -3,8 +3,8 @@ import '@fontsource-variable/fredoka';
 import '@fontsource-variable/nunito';
 import './globals.css';
 import { SettingsProvider } from '@/lib/settings';
+import { SHARE_IMAGE, SITE_NAME, SITE_URL } from '@/lib/site';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom-chaos.vercel.app';
 const TITLE = 'Kingdom of Four Gems — Free Online Board Game';
 const DESCRIPTION =
   'Kingdom of Four Gems is a free online board game for 2–4 players. Roll like Ludo, think like Chess, and race for the crown: move your King, Queen, Witch and Knight, bank four gems, and reach the temple before your rivals.';
@@ -33,20 +33,21 @@ export const metadata: Metadata = {
     'family board game',
     'browser board game',
   ],
-  alternates: { canonical: '/' },
+  // './' is the page's own path, so a page without its own canonical never points at the home page.
+  alternates: { canonical: './' },
   openGraph: {
     type: 'website',
     url: SITE_URL,
     siteName: 'Kingdom of Four Gems',
     title: 'Kingdom of Four Gems — Roll like Ludo. Think like Chess.',
     description: DESCRIPTION,
-    images: [{ url: '/island.jpg', width: 1024, height: 1024, alt: 'The Kingdom of Four Gems island board' }],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Kingdom of Four Gems — Free Online Board Game',
     description: 'Roll like Ludo. Think like Chess. Race for the crown. A free board game for 2–4 players, right in your browser.',
-    images: ['/island.jpg'],
+    images: [SHARE_IMAGE.url],
   },
   robots: { index: true, follow: true },
   manifest: '/manifest.webmanifest',
@@ -59,13 +60,12 @@ export const viewport: Viewport = {
 };
 
 /** Structured data so search engines understand the game and its free-to-play offer. */
-const jsonLd = {
-  '@context': 'https://schema.org',
+const gameJsonLd = {
   '@type': 'VideoGame',
   name: 'Kingdom of Four Gems',
   alternateName: ['Kingdom Chaos', 'Crown Quest'],
   url: SITE_URL,
-  image: `${SITE_URL}/island.jpg`,
+  image: `${SITE_URL}${SHARE_IMAGE.url}`,
   description: DESCRIPTION,
   genre: ['Board game', 'Strategy', 'Race'],
   gamePlatform: 'Web browser',
@@ -73,6 +73,12 @@ const jsonLd = {
   playMode: ['MultiPlayer', 'SinglePlayer'],
   keywords: 'online board game, ludo, chess, kingdom, strategy, race',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
+};
+
+/** The WebSite entry is how Google learns the site name; without it results can say "Vercel". */
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [{ '@type': 'WebSite', name: SITE_NAME, alternateName: 'Four Gems', url: `${SITE_URL}/` }, gameJsonLd],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
