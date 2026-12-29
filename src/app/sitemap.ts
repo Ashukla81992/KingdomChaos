@@ -1,14 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { PUBLIC_PATHS, SITE_URL } from '@/lib/site';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom-chaos.vercel.app';
-
-/** Public, indexable pages. Private rooms stay out of the sitemap. */
+/** Public, indexable pages. No lastModified: a date that changes on every request teaches Google to ignore it. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
-  return ['', '/online', '/practice', '/tutorial', '/hotseat', '/privacy'].map((path) => ({
-    url: `${SITE_URL}${path}`,
-    lastModified: now,
-    changeFrequency: path === '' ? 'weekly' : 'monthly',
-    priority: path === '' ? 1 : 0.7,
-  }));
+  return PUBLIC_PATHS.map((path) => ({ url: new URL(path, SITE_URL).href }));
 }

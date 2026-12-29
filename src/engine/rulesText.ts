@@ -456,7 +456,7 @@ export const RULE_SECTIONS: RuleSection[] = [
     id: 'cuts',
     title: 'Captures and bonus rolls',
     paragraphs: [
-      'A movement capture sends the rival home, keeps their checkpoints, and transfers carried gems while your hands are free. Capture credit (`stats.cuts`) is the kingdom’s temple requirement.',
+      'A movement capture sends the rival home, keeps their checkpoints, and transfers carried gems while your hands are free. Capture credit is the kingdom’s temple requirement.',
     ],
     bullets: [
       'Safe spaces (gold-star stones, the four kingdom gates, castles, Royal Paths, the Dungeon Entrance and dungeon safe rooms) refuse captures and can hold several pieces. Everywhere else, ending on a rival captures it unless it is shielded, immune or guarded. The Queen never captures.',
