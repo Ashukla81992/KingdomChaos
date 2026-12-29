@@ -344,6 +344,38 @@ svg :focus-visible {
     opacity: 0.95;
   }
 }
+@keyframes kc-dragon-loom {
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+    filter: drop-shadow(0 0 8px rgba(255, 106, 43, 0.6));
+  }
+  50% {
+    transform: scale(1.09) rotate(2deg);
+    filter: drop-shadow(0 0 20px rgba(255, 106, 43, 1));
+  }
+}
+.kc-dragon-loom {
+  animation: kc-dragon-loom 1.8s ease-in-out infinite;
+}
+@keyframes kc-burn {
+  0% {
+    filter: none;
+    transform: translateY(0);
+  }
+  35%,
+  70% {
+    filter: sepia(1) saturate(6) hue-rotate(-25deg) drop-shadow(0 0 16px #ff6a2b);
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  100% {
+    filter: grayscale(1) brightness(0.55);
+    transform: translateY(4px);
+  }
+}
+.kc-burn {
+  animation: kc-burn 2.2s ease-in 0.7s both;
+}
 .kc-glow {
   animation: kc-glow 2.4s ease-in-out infinite;
 }
@@ -477,6 +509,8 @@ svg :focus-visible {
   .kc-land,
   .kc-breathe,
   .kc-glow,
+  .kc-dragon-loom,
+  .kc-burn,
   .kc-dust,
   .kc-legs,
   .kc-stomp,

@@ -8,6 +8,7 @@ import { GameScreen, type Presence } from '@/components/game/GameScreen';
 import { ChatBody } from '@/components/game/MatchChat';
 import { MenuShell } from '@/components/MenuShell';
 import { JoinRoom } from '@/components/JoinRoom';
+import { WrathChoice } from '@/components/WrathChoice';
 import { TimerChoice } from '@/components/TimerChoice';
 import { MapModeChoice } from '@/components/MapModeChoice';
 import { DEFAULT_PACE, type MatchPace } from '@/engine';
@@ -44,6 +45,8 @@ export default function RoomPage() {
   );
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const [wrath, setWrath] = useState(true);
+  const roomWrath = lobby?.wrath;
   const [timers, setTimers] = useState<MatchPace>(DEFAULT_PACE);
   const roomPace = lobby?.pace;
   const [ending, setEnding] = useState(false);
@@ -53,6 +56,11 @@ export default function RoomPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTimers(roomPace ?? savedPace());
   }, [roomPace]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (roomWrath !== undefined) setWrath(roomWrath);
+  }, [roomWrath]);
 
   const presence = useMemo(() => {
     const p: Record<string, Presence> = {};
@@ -180,7 +188,7 @@ export default function RoomPage() {
   const doStart = async () => {
     setStartError(null);
     savePace(timers);
-    const r = await start(timers);
+    const r = await start(timers, wrath);
     if (!r.ok) setStartError(r.error);
   };
 
@@ -239,6 +247,9 @@ export default function RoomPage() {
           {isHost && (
             <div className="mt-4">
               <TimerChoice value={timers} onChange={setTimers} online />
+              <div className="mt-4">
+                <WrathChoice value={wrath} onChange={setWrath} players={lobby.seats.length} />
+              </div>
             </div>
           )}
           <div className="mt-4">

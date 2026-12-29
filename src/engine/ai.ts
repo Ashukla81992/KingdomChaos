@@ -1,5 +1,6 @@
 import { aiBattleChoice } from './battle';
 import { powerOptions } from './powers';
+import { aiWrath } from './wrath';
 import { getBoard, other } from './board';
 import { travelDistances } from './graph';
 import { adventureOptions, movableCharacters, playableCards, type Mover, type QueryState } from './queries';
@@ -448,6 +449,7 @@ export function chooseAiAction(view: PlayerView, random: () => number = Math.ran
   const pid = view.viewerId;
   if (!pid || view.status !== 'playing') return null;
 
+  if (view.wrath) return aiWrath(view, random);
   // Off-turn: only trade responses.
   if (view.turn.playerId !== pid) return aiRespond(view, random);
 

@@ -1,10 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Check, Copy, Crown, Download, Gem, Share2 } from 'lucide-react';
+import { Check, Copy, Crown, Download, Gem, Share2, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlayerView } from '@/engine';
-import { headline, placeTag, reasonText, shareText, standings, type Standing } from '@/lib/results';
+import { bestMoment, headline, placeTag, reasonText, shareText, standings, type Standing } from '@/lib/results';
 import { renderResultsCard } from '@/lib/resultsImage';
 import { portrait, seatTheme } from '@/lib/seats';
 import { useSettings } from '@/lib/settings';
@@ -54,6 +54,8 @@ export function ResultsOverlay({ view, primary, secondary }: { view: PlayerView;
   const rest = winners.length ? rows.filter((s) => !s.winner) : rows;
   const lead = seatTheme((winners[0] ?? rows[0]).player.seat);
   const title = headline(view);
+  const moment = bestMoment(view);
+  const momentTheme = seatTheme(view.players.find((p) => p.id === moment?.playerId)?.seat ?? 0);
 
   const [image, setImage] = useState<Blob | null>(null);
   const [status, setStatus] = useState('');
@@ -197,6 +199,18 @@ export function ResultsOverlay({ view, primary, secondary }: { view: PlayerView;
               );
             })}
           </ol>
+          {moment && (
+            <div className="mt-3 flex items-center gap-3 rounded-2xl border-2 bg-gradient-to-r from-[#fff4d6] to-white px-3 py-2 text-left" style={{ borderColor: momentTheme.color }} data-results-moment={moment.kind}>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white" style={{ background: momentTheme.color }}>
+                <Zap size={20} fill="currentColor" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[0.68rem] font-extrabold tracking-wide text-[#8a5a00] uppercase">Moment of the match · turn {moment.turn}</p>
+                <p className="font-display text-lg leading-tight font-bold">{moment.title}</p>
+                <p className="text-sm leading-snug text-[#4a5374]">{moment.text}</p>
+              </div>
+            </div>
+          )}
           <p className="mt-3 text-sm text-[#4a5374]">{reasonText(view)}</p>
           <p className="text-sm text-[#4a5374]">
             Match length {formatClock(r.durationMs)} · {r.turns} turns

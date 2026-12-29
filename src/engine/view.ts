@@ -1,4 +1,5 @@
 import { tradesFor } from './powers';
+import { wrathView } from './wrath';
 import type { GameState, PlayerView } from './types';
 
 /** What one player is allowed to see: their own hand only, no deck order, no discovery order, no RNG state. */
@@ -37,5 +38,8 @@ export function toPlayerView(s: GameState, viewerId: string | null): PlayerView 
     eventSeq: s.eventSeq ?? 0,
     battle: s.battle ?? null,
     rewardsClaimed: s.rewardsClaimed,
+    wrath: wrathView(s, viewerId),
+    wrathResult: s.wrathResult ?? null,
+    moment: s.status === 'finished' ? (s.moment ?? null) : null,
   };
 }

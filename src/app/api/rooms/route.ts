@@ -6,12 +6,13 @@ import type { MatchPace } from '@/engine';
 export async function POST(req: Request) {
   const account = await accountFromRequest(req);
   if (!account) return error('Sign in to create a room.', 401);
-  const body = await readJson<{ seatCount?: number; pace?: MatchPace; fillAi?: boolean }>(req);
+  const body = await readJson<{ seatCount?: number; pace?: MatchPace; wrath?: boolean; fillAi?: boolean }>(req);
   const room = await createRoom({
     accountId: account.id,
     username: account.username,
     seatCount: body?.seatCount,
     pace: body?.pace,
+    wrath: body?.wrath,
     fillAi: body?.fillAi,
   });
   const got = await getRoomForAccount(room.code, account.id);

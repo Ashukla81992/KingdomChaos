@@ -17,6 +17,10 @@ the repository, so there are no third-party assets or licences to track.
 | dragonFire / fireMiss | Dragon Fire hit / miss | low rumble, rising band-passed roar and sawtooth / short cough and puff |
 | strike / guard | Golem battle choices | noise crack and square / triangle clang |
 | win | victory | five-note fanfare |
+| alarm | a piece starts for home with the winning gems | two-tone square siren |
+| tension music | loops while the last gem alarm is on | low sine heartbeat, minor triangle line and noise ticks |
+| dragonRoar | the Dragon's Wrath begins | falling sawtooths with a low-passed noise sweep |
+| revenge | revenge taken | rising sawtooth and triangle run |
 
 Sounds follow the Settings volume and the mute toggle in the game header (both saved in the browser).
 Audio unlocks on the first tap or key press; if the browser blocks audio the game stays silent and

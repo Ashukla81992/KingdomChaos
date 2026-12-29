@@ -1,7 +1,7 @@
 'use client';
 
 import { GEM_KINDS, type PlayerView } from '@/engine';
-import { headline, placeTag, reasonText, standings, type Standing } from './results';
+import { bestMoment, headline, placeTag, reasonText, standings, type Standing } from './results';
 import { portrait, seatTheme } from './seats';
 
 /** Portrait 4:5, the size most feeds and chat apps show without cropping. */
@@ -215,18 +215,22 @@ export function paintResultsCard(ctx: CanvasRenderingContext2D, view: PlayerView
   // Ranked list (everyone when there is no winner, otherwise the rest of the table).
   const list = heroes.length ? losers : rows;
   const listTop = 650;
-  const rowH = list.length > 3 ? 120 : 130;
   ctx.textAlign = 'left';
   if (heroes.length && winners.length === 1) {
     drawGems(ctx, imgs, winners[0], W / 2 - (4 * 56 + 3 * 14) / 2, 642, 56, 14);
   }
   const top = heroes.length && winners.length === 1 ? 730 : listTop;
+  const moment = bestMoment(view);
+  /** The rows end above the moment of the match (when there is one) and the footer. */
+  const listEnd = moment ? CARD_H - 312 : CARD_H - 190;
+  const gap = moment ? 12 : 16;
+  const rowH = Math.min(list.length > 3 ? 120 : 130, (listEnd - top - gap * (list.length - 1)) / Math.max(1, list.length));
   // Few players: centre the rows in the space above the footer instead of leaving a gap.
-  const used = list.length * (rowH + 16) - 16;
-  const startY = top + Math.max(0, (CARD_H - 190 - top - used) / 2);
+  const used = list.length * (rowH + gap) - gap;
+  const startY = top + Math.max(0, (listEnd - top - used) / 2);
   list.forEach((s, i) => {
     const t = seatTheme(s.player.seat);
-    const y = startY + i * (rowH + 16);
+    const y = startY + i * (rowH + gap);
     const x = 70;
     const w = W - 140;
     roundRect(ctx, x, y, w, rowH, 30);
@@ -278,12 +282,30 @@ export function paintResultsCard(ctx: CanvasRenderingContext2D, view: PlayerView
     ctx.fillText(`${s.gems}/4 gems · ${s.captures} capture${s.captures === 1 ? '' : 's'}`, x + w - 36, my + 40);
   });
 
+  // Moment of the match, above the footer.
+  if (moment) {
+    const t = seatTheme(view.players.find((p) => p.id === moment.playerId)?.seat ?? 0);
+    const y = CARD_H - 298;
+    roundRect(ctx, 70, y, W - 140, 130, 30);
+    ctx.fillStyle = t.dark;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd75a';
+    ctx.font = `800 22px ${SANS}`;
+    ctx.fillText(`MOMENT OF THE MATCH · TURN ${moment.turn}`, W / 2, y + 34);
+    ctx.fillStyle = '#ffffff';
+    fitText(ctx, moment.title, W - 220, (px) => `700 ${px}px ${DISPLAY}`, 44, 24);
+    ctx.fillText(moment.title, W / 2, y + 78);
+    fitText(ctx, moment.text, W - 200, (px) => `700 ${px}px ${SANS}`, 26, 15);
+    ctx.fillText(moment.text, W / 2, y + 112, W - 180);
+  }
+
   // Footer.
   ctx.textAlign = 'center';
   ctx.fillStyle = MUTED;
   ctx.font = `700 26px ${SANS}`;
-  ctx.fillText(reasonText(view), W / 2, CARD_H - 132, W - 100);
-  ctx.fillText(`Match length ${formatClock(r.durationMs)} · ${r.turns} turns`, W / 2, CARD_H - 92);
+  ctx.fillText(reasonText(view), W / 2, CARD_H - 124, W - 100);
+  ctx.fillText(`Match length ${formatClock(r.durationMs)} · ${r.turns} turns`, W / 2, CARD_H - 88);
   ctx.fillStyle = lead.dark;
   ctx.font = `700 30px ${DISPLAY}`;
   ctx.fillText(siteUrl.replace(/^https?:\/\//, ''), W / 2, CARD_H - 40);

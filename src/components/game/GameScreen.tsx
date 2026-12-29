@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { BookOpen, ChevronDown, PanelLeftClose, PanelLeftOpen, Compass, Hourglass, Layers, LogOut, Map as MapIcon, Maximize, Minimize, Repeat, Settings, SkipForward, Timer, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
+import { BookOpen, ChevronDown, PanelLeftClose, PanelLeftOpen, Compass, Flame, Hourglass, Layers, LogOut, Map as MapIcon, Maximize, Minimize, Repeat, Settings, SkipForward, Timer, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_INFO,
@@ -21,6 +21,9 @@ import {
   aGem,
   gemList,
   gemsOf,
+  grudgeOf,
+  lastGemRuns,
+  roundsToWrath,
   charLabel,
   describeTarget,
   dragonNode,
@@ -72,6 +75,9 @@ import { ObjectiveStrip } from './ObjectiveStrip';
 import { ResultsOverlay } from './ResultsOverlay';
 import { RotateGate } from './RotateGate';
 import { TradePanel } from './TradePanel';
+import { WrathPanel } from './WrathPanel';
+import { LastGemAlarm } from './LastGemAlarm';
+import { startTension } from '@/lib/sound';
 import { formatClock, useNow } from './useNow';
 import { useUiScale } from '@/lib/useUiScale';
 import { isMapArtReady, loadMapArt, preloadBoardArt } from '@/lib/boardArt';
@@ -321,7 +327,8 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
   }, [banners, reducedMotion]);
 
   const playing = view.status === 'playing';
-  const myTurn = playing && view.turn.playerId === me;
+  // While the dragon is awake nobody can play: everyone chooses in the Wrath panel first.
+  const myTurn = playing && !view.wrath && view.turn.playerId === me;
   const current = view.players.find((p) => p.id === view.turn.playerId)!;
   const theme = seatTheme(current.seat);
   const mySeat = view.players.find((p) => p.id === me)?.seat ?? 0;
@@ -366,6 +373,22 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
       if (canPlan) say('The board changed, so your preview was cleared. Choose your move again.');
     }
   }, [sel, plan, canPlan, say]);
+
+  // ---------------------------------------------------------------- the last gem alarm
+  const alarms = useMemo(() => lastGemRuns(view), [view]);
+  const alarmKey = alarms.map((a) => a.characterId).join('|');
+  const alarmPaths = useMemo(() => alarms.map((a) => ({ characterId: a.characterId, path: a.path, seat: view.players.find((p) => p.id === a.playerId)?.seat ?? 0 })), [alarms, view.players]);
+  const lastAlarm = useRef('');
+  useEffect(() => {
+    // Sound it for every piece that starts a run home, not again while it is still on its way.
+    const before = lastAlarm.current.split('|');
+    if (alarmKey && alarmKey.split('|').some((id) => !before.includes(id))) play('alarm');
+    lastAlarm.current = alarmKey;
+  }, [alarmKey, play]);
+  const tense = !!alarmKey && !view.wrath && !settings.muted;
+  useEffect(() => (tense ? startTension(settings.volume) : undefined), [tense, settings.volume]);
+  const revengeOn = me ? grudgeOf(view, me) : null;
+  const dragonIn = roundsToWrath(view);
 
   // ---------------------------------------------------------------- reacting to new states
   const lastVersion = useRef(view.version);
@@ -427,7 +450,13 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
     const who = (pid: string) => (pid === me ? 'You' : (view.players.find((p) => p.id === pid)?.name ?? 'Someone'));
     const news: Omit<Banner, 'id'>[] = [];
     for (const e of ev) {
-      if (e.type === 'turnMissed') {
+      if (e.type === 'revenge') {
+        const at = view.characters[e.characterId]?.node;
+        if (at) fx.push({ id: ++fxId.current, node: at, text: 'Revenge!', tone: 'good' });
+        lines.push(`${who(e.playerId)} took revenge on ${nm(e.targetId)}${e.card ? ' and won a card' : ''}.`);
+        if (e.playerId === me) news.push({ title: 'REVENGE!', sub: `You settled the score with ${charLabel(view, e.targetId)}${e.card ? ' and won a card.' : '. Your hand is full, so no card this time.'}`, tone: 'gold' });
+        else if (view.characters[e.targetId]?.owner === me) news.push({ title: `${who(e.playerId).toUpperCase()} GOT REVENGE!`, sub: 'Now it is your turn to settle the score.', tone: 'bad' });
+      } else if (e.type === 'turnMissed') {
         const at = e.limit ? ((e.missed - 1) % e.limit) + 1 : 0;
         lines.push(`${who(e.playerId)} missed a turn.`);
         if (e.playerId === me) news.push({ title: 'TURN MISSED', sub: e.limit ? `${at} of ${e.limit}. ${at === e.limit - 1 ? 'Miss one more and you lose a piece!' : `At ${e.limit} you lose a piece.`}` : 'The turn timer ran out.', tone: 'bad' });
@@ -958,7 +987,10 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
   let headline: string;
   let sub = '';
   if (!playing) headline = 'Match over';
-  else if (!myTurn) {
+  else if (view.wrath) {
+    headline = 'The dragon is awake!';
+    sub = `${current.name} plays next, once the dragon has struck.`;
+  } else if (!myTurn) {
     headline = `${current.name}'s turn`;
     sub = current.isAI ? 'Thinking…' : 'Watch the board. Their moves appear below.';
   } else if (selected) {
@@ -1044,6 +1076,20 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
           {matchLeft !== null && (
             <div className="panel flex items-center gap-1 rounded-full! px-2.5 py-1 text-sm font-bold tabular-nums" aria-label={`Match time left ${formatClock(matchLeft)}`} data-match-clock>
               <Timer size={15} aria-hidden="true" /> {formatClock(matchLeft)}
+            </div>
+          )}
+          {dragonIn !== null && (
+            <div className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-bold ${dragonIn === 1 ? 'bg-[#d9480f] text-white' : 'panel rounded-full!'}`} title="The dragon wakes after every third round" aria-label={dragonIn === 1 ? 'The dragon wakes at the end of this round' : `The dragon wakes in ${dragonIn} rounds`} data-dragon-in={dragonIn}>
+              <Flame size={15} className={dragonIn === 1 ? '' : 'text-[#d9480f]'} aria-hidden="true" />
+              {dragonIn === 1 ? (
+                <span className="kc-phone-hide hidden sm:inline">Dragon wakes this round</span>
+              ) : (
+                <span>
+                  <span className="kc-phone-hide hidden sm:inline">Dragon in </span>
+                  {dragonIn}
+                  <span className="kc-phone-hide hidden sm:inline"> rounds</span>
+                </span>
+              )}
             </div>
           )}
           {view.config.roundLimit > 0 && (
@@ -1189,6 +1235,8 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
               onCancelEdge={() => setEdgePick(null)}
               fireTarget={fireChoice ? fireTarget : null}
               fireCircle={fireRing}
+              alarms={alarmPaths}
+              revengeOn={revengeOn}
               actionNodes={actionNodes}
               platesDone={focusChar?.plates ?? null}
             />
@@ -1223,6 +1271,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
                 </ul>
               </div>
             )}
+            <LastGemAlarm view={view} runs={alarms} reduced={reducedMotion} />
             <BannerView banner={banners[0] ?? null} reduced={reducedMotion} />
             {(inspectedChar || inspectedNode || inspect?.kind === 'text') && (
               <div className="absolute bottom-2 left-2 z-10 max-w-[min(22rem,calc(100%-4.5rem))] rounded-2xl bg-white/95 p-3 shadow-lg" role="region" aria-label="Details">
@@ -1246,6 +1295,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
                         {inspectedChar.shield && <p className="text-xs text-[#173e8c]">{STATUS_INFO.shield}</p>}
                         {inspectedChar.guarded && <p className="text-xs text-[#173e8c]">{STATUS_INFO.guarded}</p>}
                         {inspectedChar.immune && <p className="text-xs text-[#5a3d00]">{STATUS_INFO.immune}</p>}
+                        {revengeOn === inspectedChar.id && <p className="text-xs font-bold text-[#7a1fa2]">It captured one of yours. Capture it to win a card.</p>}
                         {companion?.id === inspectedChar.id && <p className="text-xs text-[#a3300b]">{STATUS_INFO.companion}</p>}
                       </>
                     ) : (
@@ -1704,6 +1754,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
         {announce}
       </div>
       <AnimateToast text={toast} />
+      <WrathPanel view={view} me={me} now={now} reduced={reducedMotion} play={play} onChoose={send} />
       {finished && view.result && <ResultsOverlay view={view} primary={results?.primary} secondary={results?.secondary} />}
       {mode !== 'tutorial' && <TurnHowTo matchKey={matchKey} starting={playing && view.turn.round <= 1} turnMs={mode === 'online' ? view.config.turnDurationMs : 0} />}
       <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} activeMatch={mode === 'tutorial' ? null : mode === 'online' ? 'online' : 'local'} onLeaveMatch={onExit} />

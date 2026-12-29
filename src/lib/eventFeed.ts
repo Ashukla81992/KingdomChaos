@@ -50,6 +50,9 @@ export function soundsFor(events: GameEvent[]): SoundName[] {
       case 'battleStarted':
         add('monsterAlert');
         break;
+      case 'revenge':
+        add('revenge');
+        break;
       case 'cut':
       case 'defeated':
         add('capture');
@@ -98,7 +101,7 @@ export function soundsFor(events: GameEvent[]): SoundName[] {
     }
   }
   // Big moments first; footsteps and dice are only heard when nothing bigger happened.
-  const rank: SoundName[] = ['win', 'dragonFire', 'fireMiss', 'golemSlam', 'spiderWeb', 'shieldBlock', 'capture', 'bank', 'monsterAlert', 'strike', 'guard', 'shieldExpire', 'shieldUp', 'portal', 'bridge', 'pickup', 'card', 'roll', 'step', 'error'];
+  const rank: SoundName[] = ['win', 'revenge', 'dragonFire', 'fireMiss', 'golemSlam', 'spiderWeb', 'shieldBlock', 'capture', 'bank', 'monsterAlert', 'strike', 'guard', 'shieldExpire', 'shieldUp', 'portal', 'bridge', 'pickup', 'card', 'roll', 'step', 'error'];
   return out.sort((a, b) => rank.indexOf(a) - rank.indexOf(b)).slice(0, 3);
 }
 

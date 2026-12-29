@@ -256,7 +256,11 @@ export function bankGem(ctx: Ctx, ch: Character, gem: Gem, discardCardId?: strin
   const duplicate = (player.bank[gem.kind] ?? 0) >= 1;
   player.bank[gem.kind] = (player.bank[gem.kind] ?? 0) + 1;
   syncGems(player);
-  if (!duplicate) s.stats[player.id].gemsBanked++;
+  if (!duplicate) {
+    s.stats[player.id].gemsBanked++;
+    const most = Math.max(...s.players.filter((p) => !p.out).map((p) => p.gems.length));
+    for (const p of s.players) p.behind = Math.max(p.behind ?? 0, most - p.gems.length);
+  }
   ctx.events.push({ type: 'banked', playerId: player.id, characterId: ch.id, gem: gem.kind, duplicate });
   log(
     ctx,
@@ -400,7 +404,7 @@ function dropGems(ctx: Ctx, ch: Character): Gem[] {
  * A movement cut: the victim goes home and keeps its markers. The attacker takes the victim's gems
  * while its hands are free; the rest drop on the space.
  */
-export function cutCharacter(ctx: Ctx, attackerId: string, targetId: string) {
+export function cutCharacter(ctx: Ctx, attackerId: string, targetId: string, discardCardId?: string | null) {
   const s = ctx.state;
   const attacker = s.characters[attackerId];
   const target = s.characters[targetId];
@@ -424,18 +428,43 @@ export function cutCharacter(ctx: Ctx, attackerId: string, targetId: string) {
     'bad',
     attacker.owner,
   );
+  takeRevenge(ctx, attacker, target, discardCardId);
   announceUnlock(ctx, attacker.owner, was);
 }
 
+/** Capturing the piece that captured you wins a card; either way the captured kingdom now has its own score to settle. */
+function takeRevenge(ctx: Ctx, attacker: Character, target: Character, discardCardId?: string | null) {
+  const s = ctx.state;
+  const turns = s.config.revengeTurns ?? 0;
+  if (turns <= 0) return;
+  const avenger = playerOf(s, attacker.owner);
+  if (grudgeOf(s, avenger.id) === target.id) {
+    avenger.grudge = null;
+    log(ctx, `Revenge! ${charLabel(s, attacker.id)} settles the score with ${charLabel(s, target.id)} and wins a card.`, 'good', avenger.id);
+    const card = drawCard(ctx, avenger.id, { discardCardId }) === 'drawn';
+    ctx.events.push({ type: 'revenge', playerId: avenger.id, characterId: attacker.id, targetId: target.id, card });
+  }
+  playerOf(s, target.owner).grudge = { characterId: attacker.id, until: (s.stats[target.owner]?.turns ?? 0) + turns };
+}
+
+/** The rival piece this kingdom can take revenge on right now, if any. */
+export function grudgeOf(s: Pick<BoardState, 'players' | 'characters'> & { stats?: Record<string, Pick<PlayerStats, 'turns'>> }, playerId: string): string | null {
+  const g = s.players.find((p) => p.id === playerId)?.grudge;
+  if (!g || (s.stats?.[playerId]?.turns ?? 0) > g.until) return null;
+  const c = s.characters[g.characterId];
+  return c && !c.finished ? c.id : null;
+}
+
 /** Dragon Fire: not a cut (no `stats.cuts`, no bonus). The gem drops where the target stood and it goes home. */
-export function burn(ctx: Ctx, attackerId: string, targetId: string) {
+export function burn(ctx: Ctx, attackerId: string, targetId: string, cause: 'fire' | 'wrath' = 'fire'): GemKind[] {
   const s = ctx.state;
   const target = s.characters[targetId];
   const node = target.node;
   const gems = dropGems(ctx, target);
   sendHome(ctx, target);
-  ctx.events.push({ type: 'defeated', characterId: targetId, by: attackerId, cause: 'fire' });
+  ctx.events.push({ type: 'defeated', characterId: targetId, by: attackerId, cause });
   log(ctx, `${charLabel(s, targetId)} is scorched at ${nodeName(s.boardId, node)} and flees home.${gems.length ? ` ${gemList(gems.map((g) => g.kind))} ${gems.length > 1 ? 'drop' : 'drops'} there.` : ''}`, 'bad', target.owner);
+  return gems.map((g) => g.kind);
 }
 
 /** Nearest space along open roads that passes `ok` (castles, Royal Paths and the temple excluded). */
@@ -670,9 +699,9 @@ export function walk(ctx: Ctx, ch: Character, option: MoveOption, discardCardId?
   if (attack?.length) {
     ctx.events.push({ type: 'routeAttack', characterId: ch.id, targets: attack });
     log(ctx, `${charLabel(s, ch.id)} charges through ${attack.length > 1 ? `${attack.length} rivals` : 'a rival'}!`, 'good', ch.owner);
-    for (const id of attack) cutCharacter(ctx, ch.id, id);
+    for (const id of attack) cutCharacter(ctx, ch.id, id, discardCardId);
   } else {
-    for (const id of option.landingCuts) cutCharacter(ctx, ch.id, id);
+    for (const id of option.landingCuts) cutCharacter(ctx, ch.id, id, discardCardId);
   }
   if (nodes[ch.node].safe && nodes[ch.node].lane !== 'final') {
     const sharing = opponentsAt(s, ch.node, ch.owner);
@@ -930,6 +959,7 @@ export function finishGame(ctx: Ctx, reason: MatchResult['reason'], forced?: str
   const ranked = forced ? { winners: forced, tieBreak: null } : rankWinners(s);
   s.status = 'finished';
   s.turn.deadline = null;
+  s.wrath = null;
   s.result = {
     winners: ranked.winners,
     reason,

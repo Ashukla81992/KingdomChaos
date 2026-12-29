@@ -3,7 +3,7 @@ import { POST as guestPost } from '@/app/api/auth/guest/route';
 import { GET as statsGet } from '@/app/api/stats/route';
 import { POST as loginPost } from '@/app/api/auth/login/route';
 import { hashPassword, verifyPassword } from '@/server/auth';
-import { AWAY_AFTER_MS, createRoom, endRoom, getRoomForAccount, joinRoom, leaveRoom, resetSweepThrottle, startRoom } from '@/server/rooms';
+import { AWAY_AFTER_MS, applyRoomAction, createRoom, endRoom, getRoomForAccount, joinRoom, leaveRoom, resetSweepThrottle, startRoom } from '@/server/rooms';
 import { getStore, GUEST_PASS_HASH, MemoryStore, PostgresStore, setStore, type Store } from '@/server/store';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -45,6 +45,60 @@ describe.each(stores)('room flow (%s)', (_name, make) => {
       expect(new Set(seats.map((s) => s.playerId)).size).toBe(4);
       friends.forEach((p, i) => expect(seats.some((s) => s.accountId === p.id)).toBe(got[i].ok));
     }
+  });
+
+  it("Dragon's Wrath online: secret choices sent at the same moment all count, then everyone sees the reveal", async () => {
+    const { code, people } = await roomOf(3);
+    const started = await startRoom({ code, accountId: people[0].id });
+    expect(started.ok && started.room.state!.config.wrathEveryRounds).toBe(3);
+    const room = (await store.getRoom(code))!;
+    const s = room.state!;
+    [0, 1, 2].forEach((i) => {
+      s.characters[`${s.players[i].id}-knight`].node = ['c2', 'c12', 'c22'][i];
+      s.characters[`${s.players[i].id}-king`].node = ['c4', 'c14', 'c24'][i];
+    });
+    const now = Date.now();
+    s.wrath = { round: 3, deadline: now + 17_000, choices: {} };
+    s.turn.deadline = null;
+    s.version = room.version + 1;
+    await store.updateRoom(code, room.version, { state: s, version: s.version });
+
+    const target = `${s.players[0].id}-knight`;
+    await Promise.all(
+      people.map(async (p) => {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const { view } = await look(code, p.id, now);
+          const me = view!.viewerId!;
+          const mark = target.startsWith(me) ? `${s.players[1].id}-king` : target;
+          const r = await applyRoomAction({ code, accountId: p.id, action: { type: 'wrath', mark, hide: `${me}-king` }, version: view!.version, clientActionId: `${p.id}-${attempt}`, now });
+          if (r.status === 200) return;
+          expect(r.status).toBe(409);
+        }
+        throw new Error('choice never arrived');
+      }),
+    );
+    for (const p of people) {
+      const { view } = await look(code, p.id, now);
+      expect(view!.wrath).toBeNull();
+      expect(view!.wrathResult).toMatchObject({ outcome: 'burned', targetId: target, marks: 2 });
+    }
+  });
+
+  it("the room's Dragon's Wrath switch is kept, and the host can change it at the start", async () => {
+    const host = await person();
+    const friend = await person();
+    const make = async (wrath?: boolean) => {
+      const room = await createRoom({ accountId: host.id, username: host.username, seatCount: 2, wrath });
+      await joinRoom({ code: room.code, accountId: friend.id, username: friend.username });
+      return room.code;
+    };
+    const off = await make(false);
+    expect((await look(off, friend.id)).lobby.wrath).toBe(false);
+    const a = await startRoom({ code: off, accountId: host.id });
+    expect(a.ok && a.room.state!.config.wrathEveryRounds).toBe(0);
+    const b = await startRoom({ code: await make(false), accountId: host.id, wrath: true });
+    expect(b.ok && b.room.state!.config.wrathEveryRounds).toBe(3);
+    expect((await look(await make(), friend.id)).lobby.wrath).toBe(true);
   });
 
   it('never loses a player, or the match, when a join and the start collide', async () => {

@@ -6,22 +6,25 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmblemBadge } from '@/components/art/art';
 import { GameScreen } from '@/components/game/GameScreen';
 import { TimerChoice } from '@/components/TimerChoice';
+import { WrathChoice } from '@/components/WrathChoice';
 import { MapModeChoice } from '@/components/MapModeChoice';
 import { MenuShell } from '@/components/MenuShell';
 import { CROWN_QUEST, ROOM_CONFIG, type GameState } from '@/engine';
 import { seatTheme } from '@/lib/seats';
 import { count } from '@/lib/count';
-import { clearLocalSave, loadLocalSave, savedPace, savePace, type LocalSave } from '@/lib/storage';
-import { DEFAULT_PACE, paceConfig, type MatchPace } from '@/engine';
+import { clearLocalSave, loadLocalSave, savedPace, savedWrath, saveWrath, savePace, type LocalSave } from '@/lib/storage';
+import { DEFAULT_PACE, paceConfig, wrathConfig, wrathWaiting, type MatchPace } from '@/engine';
 import { useLocalGame, type LocalSetup } from '@/lib/useLocalGame';
 
 type Handoff =
   | { kind: 'turn'; playerId: string; turnNumber: number }
-  | { kind: 'trade'; playerId: string; offerId: string };
+  | { kind: 'trade'; playerId: string; offerId: string }
+  | { kind: 'wrath'; playerId: string; round: number };
 
 export default function HotseatPage() {
   const router = useRouter();
   const [names, setNames] = useState(['Player 1', 'Player 2']);
+  const [wrath, setWrath] = useState(true);
   const [timers, setTimers] = useState<MatchPace>(DEFAULT_PACE);
   const [setup, setSetup] = useState<LocalSetup | null>(null);
   const [resume, setResume] = useState<LocalSave | null>(null);
@@ -31,11 +34,15 @@ export default function HotseatPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTimers(savedPace());
+    setWrath(savedWrath());
     const existing = loadLocalSave('hotseat');
     if (existing && existing.state.status === 'playing') setSavedOffer({ path: 'resume' });
   }, []);
 
   const viewer = useCallback((s: GameState) => {
+    // The dragon is awake: the players choose one after another, each behind the curtain.
+    const chooser = wrathWaiting(s)[0];
+    if (chooser) return chooser;
     // While waiting on a trade reply from another human, show that player's private view after handoff.
     const pending = (s.trades ?? []).find((t) => {
       const to = s.players.find((p) => p.id === t.to);
@@ -58,8 +65,11 @@ export default function HotseatPage() {
     }) ?? null;
   }, [state]);
 
+  const wrathNext = view?.wrath?.waiting[0] ?? null;
+
   useEffect(() => {
     if (!view || view.status !== 'playing') return;
+    if (wrathNext) return;
     if (pendingTrade) {
       if (revealed?.kind === 'trade' && revealed.offerId === pendingTrade.id) return;
       setRevealed(null);
@@ -67,7 +77,7 @@ export default function HotseatPage() {
     }
     if (revealed?.kind === 'turn' && revealed.turnNumber === view.turn.number && revealed.playerId === view.turn.playerId) return;
     if (revealed?.kind === 'trade') setRevealed(null);
-  }, [view, pendingTrade, revealed]);
+  }, [view, pendingTrade, revealed, wrathNext]);
 
   if (savedOffer.path === 'resume' && !setup && !resume) {
     const existing = loadLocalSave('hotseat');
@@ -108,13 +118,15 @@ export default function HotseatPage() {
   }
 
   if (setup && view && state) {
-    const currentId = pendingTrade && (!revealed || revealed.kind !== 'trade' || revealed.offerId !== pendingTrade.id)
+    const currentId = wrathNext ? wrathNext : pendingTrade && (!revealed || revealed.kind !== 'trade' || revealed.offerId !== pendingTrade.id)
       ? pendingTrade.to
       : view.turn.playerId;
     const current = view.players.find((p) => p.id === currentId) ?? view.players.find((p) => p.id === view.turn.playerId)!;
     const needsHandoff =
       view.status === 'playing' &&
-      (pendingTrade
+      (wrathNext
+        ? !(revealed?.kind === 'wrath' && revealed.playerId === wrathNext && revealed.round === view.wrath?.round)
+        : pendingTrade
         ? !(revealed?.kind === 'trade' && revealed.offerId === pendingTrade.id && revealed.playerId === pendingTrade.to)
         : !(revealed?.kind === 'turn' && revealed.turnNumber === view.turn.number && revealed.playerId === view.turn.playerId));
 
@@ -135,7 +147,9 @@ export default function HotseatPage() {
                 Pass the device to {current.name}
               </h2>
               <p className="mt-1 text-[#4a5374]">
-                {pendingTrade
+                {wrathNext
+                  ? `The dragon is awake! ${current.name} chooses in secret. Everyone else, look away.`
+                  : pendingTrade
                   ? `${current.name} has a trade offer to answer. Hands stay hidden until they are ready.`
                   : `Hands stay hidden until ${current.name} is ready.${view.config.turnDurationMs > 0 ? ' The turn timer is already running.' : ' There is no turn timer.'}`}
               </p>
@@ -143,14 +157,16 @@ export default function HotseatPage() {
                 className="btn btn-primary mt-4 w-full text-lg"
                 onClick={() =>
                   setRevealed(
-                    pendingTrade
+                    wrathNext
+                      ? { kind: 'wrath', playerId: wrathNext, round: view.wrath!.round }
+                      : pendingTrade
                       ? { kind: 'trade', playerId: pendingTrade.to, offerId: pendingTrade.id }
                       : { kind: 'turn', playerId: view.turn.playerId, turnNumber: view.turn.number },
                   )
                 }
                 autoFocus
               >
-                I&apos;m {current.name} — show my {pendingTrade ? 'cards' : 'turn'}
+                I&apos;m {current.name} — show my {wrathNext ? 'choice' : pendingTrade ? 'cards' : 'turn'}
               </button>
             </div>
           </div>
@@ -163,12 +179,13 @@ export default function HotseatPage() {
     e.preventDefault();
     count('same_device_started');
     savePace(timers);
+    saveWrath(wrath);
     clearLocalSave();
     setResume(null);
     setSetup({
       mode: 'hotseat',
       players: names.map((n, i) => ({ id: `p${i + 1}`, name: n.trim().slice(0, ROOM_CONFIG.maxNameLength) || `Player ${i + 1}` })),
-      config: paceConfig(timers),
+      config: { ...paceConfig(timers), ...wrathConfig(wrath, true) },
     });
   };
 
@@ -194,6 +211,7 @@ export default function HotseatPage() {
           </button>
         </div>
         <TimerChoice value={timers} onChange={setTimers} />
+        <WrathChoice value={wrath} onChange={setWrath} players={names.length} />
         <MapModeChoice />
         <button className="btn btn-primary w-full text-lg" type="submit">
           <Play size={20} aria-hidden="true" /> Start game
