@@ -104,6 +104,13 @@ describe("Dragon's Wrath", () => {
     reject(s, 'a', { type: 'wrath', mark: 'b-king', hide: 'a-king' }, /already chosen/);
   });
 
+  it('a lone piece in the open cannot hide', () => {
+    const s = wake();
+    place(s, 'a-king', s.players.find((p) => p.id === 'a')!.castle);
+    reject(s, 'a', { type: 'wrath', mark: 'b-knight', hide: 'a-knight' }, /cannot hide/);
+    expect(act(s, 'a', { type: 'wrath', mark: 'b-knight', hide: null }).wrath!.choices.a).toEqual({ mark: 'b-knight', hide: null });
+  });
+
   it('does not wait for players who are away or gone, and sleeps when only two are left', () => {
     let s = wake(4, { ...onlineConfig('quick'), ...wrathConfig(true) });
     s.players.find((p) => p.id === 'd')!.missedInRow = 2;

@@ -9,13 +9,25 @@ import { isAway } from './victory';
  * The Dragon's Wrath. After every few rounds the dragon wakes and the match pauses: at the same time,
  * every kingdom secretly marks one rival piece and hides one of its own. Then everything is revealed.
  * The piece with the most marks burns (home to its castle, its gems dropped) unless its owner hid it.
- * A tie burns nobody.
+ * A tie burns nobody. Hiding takes at least two pieces in the open.
  */
 
 /** Pieces the dragon could burn: out in the open, unprotected (the same rule as Dragon Fire, at any distance). */
 const inTheOpen = (s: BoardState): Character[] => Object.values(s.characters).filter((c) => fireproof(s, c) === null);
 export const wrathMarks = (s: BoardState, playerId: string) => inTheOpen(s).filter((c) => c.owner !== playerId);
-export const wrathHides = (s: BoardState, playerId: string) => inTheOpen(s).filter((c) => c.owner === playerId);
+/**
+ * A kingdom's own pieces it may hide. A lone piece in the open has nowhere to hide: otherwise hiding it
+ * would be free and certain, and the dragon would almost never burn anyone.
+ */
+export const wrathHides = (s: BoardState, playerId: string) => {
+  const own = inTheOpen(s).filter((c) => c.owner === playerId);
+  return own.length > 1 ? own : [];
+};
+/** The one piece that cannot hide, if that is how things stand. */
+export const wrathExposed = (s: BoardState, playerId: string) => {
+  const own = inTheOpen(s).filter((c) => c.owner === playerId);
+  return own.length === 1 ? own[0] : null;
+};
 
 const inPlay = (s: Pick<BoardState, 'players'>) => s.players.filter((p) => !p.out);
 const enoughPlayers = (s: Pick<BoardState, 'players' | 'config'>) => inPlay(s).length >= (s.config.wrathMinPlayers ?? 3);
@@ -62,7 +74,7 @@ export function chooseWrath(ctx: Ctx, playerId: string, action: Extract<GameActi
   const marks = wrathMarks(s, playerId);
   const hides = wrathHides(s, playerId);
   if (marks.length ? !marks.some((c) => c.id === action.mark) : action.mark) return 'Mark a rival piece that is out in the open.';
-  if (hides.length ? !hides.some((c) => c.id === action.hide) : action.hide) return 'Hide one of your own pieces that is out in the open.';
+  if (hides.length ? !hides.some((c) => c.id === action.hide) : action.hide) return hides.length ? 'Hide one of your own pieces that is out in the open.' : 'A lone piece in the open cannot hide.';
   w.choices[playerId] = { mark: action.mark ?? null, hide: action.hide ?? null };
   ctx.events.push({ type: 'wrathChosen', playerId });
   strikeWhenReady(ctx);
@@ -143,15 +155,31 @@ function worth(s: BoardState, c: Character): number {
   return banked * 2 + carried * 4 + c.plates.length * (s.config.gemsWin ? 0.25 : 1.5) + winning;
 }
 
-const pick = (list: Character[], score: (c: Character) => number) => list.map((c) => ({ c, n: score(c) })).sort((a, b) => b.n - a.n)[0]?.c.id ?? null;
+/**
+ * Draw one piece, the better ones more often. Always taking the best would make every choice obvious:
+ * everyone would mark the leader's best piece, its owner would always hide it, and nothing would burn.
+ */
+function draw(s: BoardState, list: Character[], bold: number, random: () => number): string | null {
+  const weights = list.map((c) => bold + worth(s, c));
+  let at = random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < list.length; i++) if ((at -= weights[i]) < 0) return list[i].id;
+  return list[list.length - 1]?.id ?? null;
+}
 
-/** A computer player's choice, from its own redacted view. A little luck keeps it from being predictable. */
+/** Rivals tend to agree on whom to stop (the kingdom in front), but not on which of its pieces. */
+function mostWanted(s: BoardState, list: Character[], random: () => number): string | null {
+  const threat = (owner: string) => Math.max(...list.filter((c) => c.owner === owner).map((c) => worth(s, c))) + random() * 4;
+  const owner = [...new Set(list.map((c) => c.owner))].map((id) => ({ id, n: threat(id) })).sort((a, b) => b.n - a.n)[0]?.id;
+  return draw(s, list.filter((c) => c.owner === owner), 1, random);
+}
+
+/** A computer player's choice, from its own redacted view. It bluffs: see `draw`. */
 export function aiWrath(view: PlayerView, random: () => number = Math.random): GameAction | null {
   const me = view.viewerId;
   if (!me || !view.wrath || view.wrath.mine || !view.wrath.waiting.includes(me)) return null;
   const choice: WrathChoice = {
-    mark: pick(wrathMarks(view, me), (c) => worth(view, c) + random() * 4),
-    hide: pick(wrathHides(view, me), (c) => worth(view, c) + random() * 4),
+    mark: mostWanted(view, wrathMarks(view, me), random),
+    hide: draw(view, wrathHides(view, me), 3, random),
   };
   return { type: 'wrath', ...choice };
 }

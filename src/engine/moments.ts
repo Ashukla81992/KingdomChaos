@@ -6,7 +6,7 @@ import type { GameEvent, GameState, GemKind, MatchMoment } from './types';
  * kept (the log is trimmed, so it cannot be worked out at the end). A later moment wins a tie.
  */
 
-const gems = (kinds: GemKind[]) => kinds.map((k) => GEM_NAMES[k]).join(' and ');
+const gems = (kinds: GemKind[]) => [...new Set(kinds)].map((k) => GEM_NAMES[k]).join(' and ');
 
 /** Losing `lost` cost this kingdom the last gems it needed. */
 function wasWinning(s: GameState, owner: string, lost: GemKind[]): boolean {
