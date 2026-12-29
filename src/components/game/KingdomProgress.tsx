@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Crown, Swords } from 'lucide-react';
-import { CHARACTER_INFO, GEM_KINDS, GEM_NAMES, getBoard, type Character, type GemKind, type PlayerView } from '@/engine';
+import { finishersNeeded, CHARACTER_INFO, GEM_KINDS, GEM_NAMES, getBoard, type Character, type GemKind, type PlayerView } from '@/engine';
 import { seatTheme } from '@/lib/seats';
 import { EmblemBadge } from '../art/art';
 import { GemIcon } from '../art/gems';
@@ -29,7 +29,6 @@ function finishedCount(view: PlayerView, playerId: string) {
 export function KingdomProgress({ view, me, focusId, compact }: Props) {
   const focus: Character | null = focusId ? view.characters[focusId] ?? null : null;
   const houses = getBoard(view.boardId).board.houses;
-  const win = view.config.finishersToWin ?? 4;
 
   return (
     <div className={`panel space-y-2 ${compact ? 'p-2.5' : 'p-3'}`} data-kingdom-progress aria-label="Kingdom progress">
@@ -38,13 +37,15 @@ export function KingdomProgress({ view, me, focusId, compact }: Props) {
         const cuts = view.stats[p.id]?.cuts ?? 0;
         const need = view.config.cutsRequired ?? 1;
         const done = finishedCount(view, p.id);
+        const win = finishersNeeded(view);
         const mine = p.id === me;
         return (
           <div key={p.id} className={`rounded-2xl px-2.5 py-2 ${mine ? 'bg-[#fff7e0]' : 'bg-[#f6efdf]/70'}`} data-progress-player={p.id}>
             <div className="flex items-center gap-1.5 text-sm font-extrabold">
               <EmblemBadge theme={theme} size={18} />
               <span className="truncate">{mine ? 'Your house' : p.name}</span>
-              <span className="ml-auto flex items-center gap-1 text-xs font-bold text-[#4a5374]">
+              {p.out && <span className="text-xs font-bold text-[#8c2a10]">out</span>}
+              <span className={`ml-auto flex items-center gap-1 text-xs font-bold text-[#4a5374] ${view.config.gemsWin ? 'hidden' : ''}`}>
                 <Crown size={12} aria-hidden="true" />
                 <span data-finishers={`${done}/${win}`}>
                   {done}/{win}

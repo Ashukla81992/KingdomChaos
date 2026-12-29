@@ -1,5 +1,6 @@
 import { attachSessionCookie, hashPassword, makeSessionToken, normalizeUsername, validatePassword } from '@/server/auth';
 import { error, json, readJson, withServerErrors } from '@/server/http';
+import { track } from '@/server/metrics';
 import { getStore } from '@/server/store';
 
 export const POST = withServerErrors(async (req: Request) => {
@@ -11,6 +12,7 @@ export const POST = withServerErrors(async (req: Request) => {
   if (badPass) return error(badPass, 400);
   try {
     const account = await getStore().createAccount(username, hashPassword(body.password!));
+    await track('account_created');
     const res = json({ account: { id: account.id, username: account.username } }, 201);
     return attachSessionCookie(res, makeSessionToken(account));
   } catch (e) {

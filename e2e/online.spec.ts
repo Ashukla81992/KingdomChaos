@@ -9,9 +9,10 @@ test.describe('online play (HTTP)', () => {
     await expect(page.getByRole('link', { name: /Learn to Play/i })).toBeVisible();
   });
 
-  test('online page shows sign-in without RealtimeNotice gating', async ({ page }) => {
+  test('online page offers guest play and an account without RealtimeNotice gating', async ({ page }) => {
     await page.goto('/online');
-    await expect(page.getByRole('heading', { name: /Sign in|Create an account/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Play as a guest' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible();
     await expect(page.getByText(/cannot run|Realtime|Socket/i)).toHaveCount(0);
   });
 

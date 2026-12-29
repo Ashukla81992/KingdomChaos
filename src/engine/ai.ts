@@ -333,7 +333,7 @@ function freeActionChoices(view: PlayerView): Choice[] {
     const queen = Object.values(s.characters).find((c) => c.owner === pid && c.kind === 'queen' && moved.has(c.id));
     if (queen && !view.turn.diplomacyUsed) {
       for (const give of spareKinds(s, pid)) {
-        for (const rival of s.players.filter((x) => x.id !== pid)) {
+        for (const rival of s.players.filter((x) => x.id !== pid && !x.out)) {
           for (const want of spareKinds(s, rival.id)) {
             if (missingKinds(s, pid).includes(want)) {
               out.push({ action: { type: 'offerTrade', to: rival.id, give, want: { kind: 'gem', gem: want } }, score: 40 });

@@ -18,8 +18,13 @@ import {
   companionOf,
   drawDiscovery,
   drawCard,
+  checkGemsWin,
   finishGame,
   isCompanion,
+  losePiece,
+  newCharacter,
+  turnTaken,
+  putOut,
   log,
   newGem,
   neededGems,
@@ -31,6 +36,7 @@ import {
   walk,
   type Ctx,
 } from './rules';
+import { isAway } from './victory';
 import { randomInt, shuffle } from './rng';
 import {
   CHARACTER_KINDS,
@@ -120,8 +126,8 @@ export function createGame(opts: CreateGameOptions): GameState {
   const characters: Record<string, Character> = {};
   for (const p of players) {
     for (const kind of CHARACTER_KINDS) {
-      const id = `${p.id}-${kind}`;
-      characters[id] = { id, owner: p.id, kind, node: p.castle, plates: [], lap: 0, carrying: [], shield: false, immune: false, beatMonster: false, finished: false, guarded: false };
+      const ch = newCharacter(p, kind);
+      characters[ch.id] = ch;
     }
   }
 
@@ -186,16 +192,19 @@ export function createGame(opts: CreateGameOptions): GameState {
   const first = opts.firstPlayer ?? randomInt(state, players.length);
   // Seats ascend clockwise around the island, so rotating keeps turn order clockwise.
   state.players = [...players.slice(first), ...players.slice(0, first)];
-  log(ctx, `${['Two', 'Three', 'Four'][players.length - 2] ?? 'The'} houses race for the Crown. Bank four different gems, make a cut, touch all four house plates with one piece, then take your Royal Path to the Crown Temple!`, 'system');
-  startTurn(ctx, state.players[0].id, false);
+  log(ctx, `${['Two', 'Three', 'Four'][players.length - 2] ?? 'The'} houses race for the Crown. ${config.gemsWin ? 'Be the first to bank all four gems at your gate to win!' : 'Bank four different gems, make a cut, touch all four house plates with one piece, then take your Royal Path to the Crown Temple!'}`, 'system');
+  startTurn(ctx, state.players[0].id, true);
   state.lastEvents = ctx.events;
   return state;
 }
 
-function startTurn(ctx: Ctx, playerId: string, _bonus = false) {
+function startTurn(ctx: Ctx, playerId: string, newRound: boolean) {
   const s = ctx.state;
   const number = s.turn.number + 1;
-  const round = playerId === s.players[0].id ? s.turn.round + 1 : s.turn.round;
+  const round = newRound ? s.turn.round + 1 : s.turn.round;
+  // Nobody waits long for a player who has gone: their turns are short until they act again.
+  const full = s.config.turnDurationMs;
+  const turnMs = full > 0 && isAway(s, playerId) ? Math.min(full, s.config.awayTurnMs ?? full) : full;
   s.turn = {
     playerId,
     number,
@@ -211,7 +220,7 @@ function startTurn(ctx: Ctx, playerId: string, _bonus = false) {
     moved: [],
     diplomacyUsed: false,
     startedAt: ctx.now,
-    deadline: s.config.turnDurationMs > 0 ? ctx.now + s.config.turnDurationMs : null,
+    deadline: turnMs > 0 ? ctx.now + turnMs : null,
   };
   if (s.config.roundLimit > 0 && s.turn.round > s.config.roundLimit) {
     log(ctx, `Round ${s.config.roundLimit} is complete.`, 'system');
@@ -231,7 +240,7 @@ function startTurn(ctx: Ctx, playerId: string, _bonus = false) {
 }
 
 /** End the turn, or grant a same-turn bonus roll when one is pending. */
-function finishTurn(ctx: Ctx) {
+function finishTurn(ctx: Ctx, missed = false) {
   const s = ctx.state;
   if (s.status !== 'playing') return;
   if (s.battle) applyBattle(ctx, s.battle.playerId, 'retreat');
@@ -244,12 +253,19 @@ function finishTurn(ctx: Ctx) {
     return;
   }
   const prev = s.turn.playerId;
+  if (!missed) turnTaken(ctx, prev);
   expireTrades(ctx, prev);
-  const idx = s.players.findIndex((p) => p.id === prev);
-  // The last seat ends a full round (bonus rolls never reach here): the dungeon's monsters act once.
-  if ((idx + 1) % s.players.length === 0) monsterPhase(ctx, s.turn.round);
+  // The next kingdom still in the match. Passing the last seat ends a full round (bonus rolls never reach here).
+  let next = s.players.findIndex((p) => p.id === prev);
+  let newRound = false;
+  do {
+    next = (next + 1) % s.players.length;
+    if (next === 0) newRound = true;
+  } while (s.players[next].out && s.players[next].id !== prev);
+  // The dungeon's monsters act once per round.
+  if (newRound) monsterPhase(ctx, s.turn.round);
   if (s.status !== 'playing') return;
-  startTurn(ctx, s.players[(idx + 1) % s.players.length].id, false);
+  startTurn(ctx, s.players[next].id, newRound);
 }
 
 /**
@@ -276,6 +292,7 @@ function earnExtra(ctx: Ctx, reason: 'six' | 'capture' | 'temple') {
 /** End the turn once both actions are used; skip an Adventure action that has no legal option. */
 function autoAdvance(ctx: Ctx) {
   const s = ctx.state;
+  checkGemsWin(ctx);
   if (s.status !== 'playing') return;
   // An open battle keeps the turn going until it ends.
   if (s.battle) return;
@@ -310,6 +327,12 @@ export function applyAction(state: GameState, envelope: ActionEnvelope, now: num
     const c = id ? s.characters[id] : undefined;
     return c && c.owner === playerId ? c : null;
   };
+  // Doing anything shows the player is back, and gives this turn its full time again.
+  const actor = playerOf(s, playerId);
+  if (actor.missedInRow) {
+    if (t.playerId === playerId && t.deadline !== null && isAway(s, playerId)) t.deadline = Math.max(t.deadline, t.startedAt + cfg.turnDurationMs);
+    actor.missedInRow = 0;
+  }
   const adventure = () => {
     t.adventureDone = true;
     t.acted = true;
@@ -326,7 +349,8 @@ export function applyAction(state: GameState, envelope: ActionEnvelope, now: num
   if ((POWER_ACTIONS as string[]).includes(action.type)) {
     const error = applyPower(ctx, playerId, action as PowerAction);
     if (error) return fail(error);
-    if (!offTurn) autoAdvance(ctx);
+    if (offTurn) checkGemsWin(ctx);
+    else autoAdvance(ctx);
     return done(s, ctx);
   }
   if (action.type !== 'release' && action.type !== 'roll' && action.type !== 'move' && action.type !== 'skipMove' && action.type !== 'skipAdventure' && t.adventureDone)
@@ -608,12 +632,56 @@ export function endTurn(state: GameState, playerId: string, now: number): Action
   return applyAction(state, { playerId, action: { type: 'skipAdventure' } }, now);
 }
 
+/** A player leaves the match for good: their pieces come off the board and, if it was their turn, play passes on. */
+export function forfeit(state: GameState, playerId: string, now: number): ActionResult {
+  if (state.status !== 'playing') return fail('The match is over.');
+  const leaving = state.players.find((p) => p.id === playerId);
+  if (!leaving) return fail('You are not part of this match.');
+  if (leaving.out) return fail('You already left this match.');
+  const s = structuredClone(state);
+  const ctx: Ctx = { state: s, events: [], now };
+  const onTurn = s.turn.playerId === playerId;
+  if (s.battle?.playerId === playerId) applyBattle(ctx, playerId, 'retreat');
+  s.trades = (s.trades ?? []).filter((t) => t.from !== playerId && t.to !== playerId);
+  putOut(ctx, playerId, 'left');
+  if (onTurn) {
+    s.turn.extra = null;
+    finishTurn(ctx);
+  }
+  return done(s, ctx);
+}
+
+/** The clock ran out on a player's turn: nothing is rolled or moved for them. Enough missed turns cost a piece. */
+function missTurn(state: GameState, now: number): ActionResult {
+  const s = structuredClone(state);
+  const ctx: Ctx = { state: s, events: [], now };
+  const p = playerOf(s, s.turn.playerId);
+  s.stats[p.id].timeouts++;
+  if (s.battle) applyBattle(ctx, s.battle.playerId, 'retreat');
+  // Somebody who already moved only forgot to press End turn: that is not a missed turn.
+  const played = s.turn.moveDone || s.turn.moved.length > 0;
+  if (!played) p.playedInRow = 0;
+  if (played) log(ctx, `${p.name} ran out of time, so the turn ends.`, 'system', p.id);
+  else {
+    p.missed = (p.missed ?? 0) + 1;
+    p.missedInRow = (p.missedInRow ?? 0) + 1;
+    const limit = s.config.missesPerLostPiece ?? 0;
+    ctx.events.push({ type: 'turnMissed', playerId: p.id, missed: p.missed, limit });
+    log(ctx, `${p.name} ran out of time and loses the turn (${p.missed} missed${limit ? `; every ${limit} cost a piece` : ''}).`, 'bad', p.id);
+    if (limit > 0 && p.missed % limit === 0) losePiece(ctx, p.id);
+  }
+  s.turn.extra = null;
+  finishTurn(ctx, !played);
+  return done(s, ctx);
+}
+
 /**
  * Turn timer ran out (or a disconnected player's turn is auto-resolved): an unrolled die is rolled,
  * a rolled move is completed with the AI's choice, and the adventure action is skipped.
  */
 export function forceTimeout(state: GameState, now: number): ActionResult {
   if (state.status !== 'playing') return fail('The match is over.');
+  if (state.config.timeoutSkips && !state.players.find((p) => p.id === state.turn.playerId)?.isAI) return missTurn(state, now);
   const s = structuredClone(state);
   const ctx: Ctx = { state: s, events: [], now };
   const pid = s.turn.playerId;
@@ -640,6 +708,7 @@ export function forceTimeout(state: GameState, now: number): ActionResult {
       const autoAttack = pick.option.routeTargets.length ? pick.option.routeTargets : undefined;
       walk(ctx, ch, pick.option, undefined, autoAttack);
       afterMovement(ctx, pid);
+      checkGemsWin(ctx);
       // The clock ran out: a battle the auto-move started ends in a retreat.
       if (s.battle) applyBattle(ctx, s.battle.playerId, 'retreat');
     }

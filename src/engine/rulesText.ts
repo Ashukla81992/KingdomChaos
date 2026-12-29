@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG as C } from './config';
+import { AWAY_AFTER_MISSES, AWAY_TURN_MS, DEFAULT_CONFIG as C, LOST_PIECE_RETURN_TURNS, ONLINE_MISSES_PER_PIECE, ONLINE_TURN_MS, QUICK_MATCH_MS, QUICK_TURN_MS } from './config';
 import { HAZARD_ROLL_MAX } from './crownLayout';
 import type { CardCategory, CardType, CharacterKind, NodeType } from './types';
 
@@ -582,7 +582,7 @@ export const RULE_SECTIONS: RuleSection[] = [
     title: 'Play modes',
     paragraphs: ['Choose how you play from the main menu. Practice vs AI uses the same rules engine.'],
     bullets: [
-      'Play Online: private rooms with an invite code. Sign in to recover your seat on any device. Only the host may end a match. Unfinished rooms expire after 2 hours of inactivity; finished results stay readable for 24 hours.',
+      'Play Online: private rooms with an invite code. Friends open the invite link and can join as a guest; an account lets you come back on another device. Anyone may leave a match, which takes their pieces off the board. Only the host may end it for everybody. Unfinished rooms expire after 2 hours of inactivity; finished results stay readable for 24 hours.',
       'Play on This Device: handoff screens hide private hands between turns (and for trade responses). The match saves locally after every accepted action and works offline.',
       'Practice vs AI: you versus one to three AI seats in the browser. The AI only sees its own redacted view.',
       'Learn to Play: a guided first turn plus the full rules rail during play.',
@@ -595,8 +595,12 @@ export const RULE_SECTIONS: RuleSection[] = [
       `Timed matches offer a clock and a per-turn limit. Opening the rules never pauses the clock.`,
     ],
     bullets: [
-      'When a turn timer runs out, the die is rolled if needed, a move is chosen automatically, a pending bonus is lost, and the adventure action is skipped.',
-      'Disconnected players keep their seat; their turns are auto-resolved after a short delay.',
+      `Quick match: the first kingdom to bank all four gems wins. After ${QUICK_MATCH_MS / 60_000} minutes, most gems wins.`,
+      `Online, every turn has ${ONLINE_TURN_MS / 60_000} minutes, or ${QUICK_TURN_MS / 1000} seconds in a quick match. A turn that runs out before you move is lost: nothing is rolled or moved for you.`,
+      `Every ${ONLINE_MISSES_PER_PIECE} lost turns (counted over the whole match) cost you one piece: the one that has come furthest, but never one already in the temple. With no pieces left to lose, you are out.`,
+      `A lost piece comes back to its castle, with its plates to collect again, once you take ${LOST_PIECE_RETURN_TURNS} turns in a row. You still need every piece to win a full match.`,
+      `Miss ${AWAY_AFTER_MISSES} turns in a row and you show as away: your turns last ${AWAY_TURN_MS / 1000} seconds until you do something.`,
+      'On one device or against the AI, only a Timed match has a turn limit; there, a move is chosen for you when it runs out.',
     ],
   },
   {

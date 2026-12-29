@@ -383,15 +383,16 @@ test('two players can create, join and start a private room, and only the active
   const guest = await (await browser.newContext()).newPage();
 
   await host.goto('/online');
-  await host.getByLabel('Display name').fill('Hosty');
-  await expect(host.getByText('Connected to the game server.')).toBeVisible();
+  await host.getByLabel('Your name').fill('Hosty');
+  await host.getByRole('button', { name: 'Play now' }).click();
   await host.getByRole('button', { name: 'Create room' }).click();
   const code = (await host.getByTestId('room-code').textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{5}$/);
   await expect(host.getByRole('button', { name: 'Start match' })).toBeDisabled();
 
   await guest.goto(`/online?code=${code}`);
-  await guest.getByLabel('Display name').fill('Guesty');
+  await guest.getByLabel('Your name').fill('Guesty');
+  await guest.getByRole('button', { name: 'Play now' }).click();
   await expect(guest.getByLabel('Room code')).toHaveValue(code);
   await guest.getByRole('button', { name: 'Join room' }).click();
   await expect(guest.getByText('Waiting for the host to start…')).toBeVisible();
@@ -428,7 +429,8 @@ test('two players can create, join and start a private room, and only the active
 
 test('joining with a bad code shows a clear error', async ({ page }) => {
   await page.goto('/online');
-  await page.getByLabel('Display name').fill('Lost');
+  await page.getByLabel('Your name').fill('Lost');
+  await page.getByRole('button', { name: 'Play now' }).click();
   await page.getByLabel('Room code').fill('ZZZZZ');
   await page.getByRole('button', { name: 'Join room' }).click();
   await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toContainText(/no room with that code/i);

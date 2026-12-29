@@ -94,9 +94,9 @@ test('O8 same-device game reload resumes the exact turn', async ({ page }) => {
 
 async function createOnlineRoom(page: Page, name: string) {
   await page.goto('/online');
-  const nameField = page.getByLabel(/display name|username|name/i).or(page.locator('input').first());
-  await nameField.fill(name);
-  const create = page.getByRole('button', { name: /Create|Host|Play Online/i }).first();
+  await page.getByLabel('Your name').fill(name);
+  await page.getByRole('button', { name: 'Play now' }).click();
+  const create = page.getByRole('button', { name: 'Create room' });
   await create.click();
   await page.waitForURL(/\/(room|online|play)\//i, { timeout: 20_000 }).catch(() => {});
   const codeMatch =
@@ -116,8 +116,8 @@ test('O2/O3 two browser contexts join one online room; see each other roll; host
   const code = await createOnlineRoom(hostPage, 'HostQA');
 
   await guestPage.goto(`/online?code=${code}`);
-  const guestName = guestPage.getByLabel(/display name|username|name/i).or(guestPage.locator('input').first());
-  await guestName.fill('GuestQA');
+  await guestPage.getByLabel('Your name').fill('GuestQA');
+  await guestPage.getByRole('button', { name: 'Play now' }).click();
   await guestPage.getByRole('button', { name: /Join/i }).click();
 
   const start = hostPage.getByRole('button', { name: /Start/i });

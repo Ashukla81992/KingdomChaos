@@ -69,4 +69,21 @@ CREATE TABLE IF NOT EXISTS kc_reports (
   reason TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Presence: when each seated player last polled their room ({"p1": <ms>, ...}).
+ALTER TABLE kc_rooms ADD COLUMN IF NOT EXISTS seen JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- Daily totals (visits, rooms, joins, finished matches). No account, room or device is stored.
+CREATE TABLE IF NOT EXISTS kc_daily (
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  count INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, name)
+);
+
+-- Failed sign-in counters. Keys are scrambled, and rows are dropped soon after their window ends.
+CREATE TABLE IF NOT EXISTS kc_limits (
+  key TEXT PRIMARY KEY,
+  count INT NOT NULL,
+  reset_at TIMESTAMPTZ NOT NULL
+);
 `;

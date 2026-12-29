@@ -41,7 +41,7 @@ export function TradePanel({ view, me, busy, open, onClose, onSend, rivalId }: P
   const alchemy = powers.find((p) => p.type === 'alchemy');
   const trade = powers.find((p) => p.type === 'offerTrade');
 
-  const rivals = view.players.filter((p) => p.id !== me);
+  const rivals = view.players.filter((p) => p.id !== me && !p.out);
   const selectedRival = pickedRival ?? rivalId ?? rivals[0]?.id ?? null;
   const mySpares = trade?.trade?.give ?? (me ? spareGems(view.players.find((p) => p.id === me)!) : []);
   const theirSpares = selectedRival ? spareGems(view.players.find((p) => p.id === selectedRival)!) : [];

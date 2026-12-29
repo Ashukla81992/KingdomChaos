@@ -68,12 +68,16 @@ export function reasonText(view: Pick<PlayerView, 'result'>): string {
   const r = view.result;
   if (!r) return '';
   const reason =
-    r.reason === 'temple'
-      ? 'Four pieces entered the Crown Temple.'
+    r.reason === 'gems'
+      ? 'First to bank all four gems.'
+      : r.reason === 'forfeit'
+      ? 'Every rival left the match or ran out of pieces.'
+      : r.reason === 'temple'
+      ? 'A whole kingdom entered the Crown Temple.'
       : r.reason === 'rounds'
         ? `The ${r.rounds}-round limit was reached.`
         : r.reason === 'ended'
-          ? 'The host ended the match.'
+          ? 'The match was ended early.'
           : 'The match clock ran out.';
   const tie = r.tieBreak === 'cut' ? ' Tied on gems, decided by who made a capture.' : r.tieBreak === 'shared' ? ' Still tied, so the victory is shared.' : '';
   return reason + tie;

@@ -28,7 +28,18 @@ export function templeBlockers(s: VictoryState, characterId: string): string[] {
   return reasons;
 }
 
+/** How many pieces a kingdom must bring to the temple. Losing pieces to missed turns never lowers it. */
+export function finishersNeeded(s: Pick<BoardState, 'config'>): number {
+  return s.config.finishersToWin ?? 4;
+}
+
 /** How many of this kingdom's pieces have entered the Crown Temple. */
 export function finishersOf(s: Pick<BoardState, 'characters'>, playerId: string): number {
   return Object.values(s.characters).filter((c: Character) => c.owner === playerId && c.finished).length;
+}
+
+/** Missed several turns in a row and has not acted since. */
+export function isAway(s: Pick<BoardState, 'players' | 'config'>, playerId: string): boolean {
+  const after = s.config.awayAfterMisses ?? 0;
+  return after > 0 && (s.players.find((p) => p.id === playerId)?.missedInRow ?? 0) >= after;
 }

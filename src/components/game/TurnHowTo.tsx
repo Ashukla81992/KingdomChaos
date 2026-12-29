@@ -2,6 +2,7 @@
 
 import { Check, Dices, Layers, SkipForward } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { turnTime } from '@/components/TimerChoice';
 
 const OFF_KEY = 'kc:howto:off';
 const seenKey = (matchKey: string) => `kc:howto:seen:${matchKey}`;
@@ -23,7 +24,7 @@ function write(key: string, value: string) {
  * "How a turn works", shown over the game as a match starts (first round), once per match and viewer:
  * roll the die, optionally play a card or use a place, then End turn.
  */
-export function TurnHowTo({ matchKey, starting }: { matchKey: string; starting: boolean }) {
+export function TurnHowTo({ matchKey, starting, turnMs = 0 }: { matchKey: string; starting: boolean; turnMs?: number }) {
   const [open, setOpen] = useState(false);
   const [never, setNever] = useState(false);
   useEffect(() => {
@@ -61,7 +62,7 @@ export function TurnHowTo({ matchKey, starting }: { matchKey: string; starting: 
             </li>
           ))}
         </ol>
-        <p className="mt-3 text-xs text-[#4a5374]">Stuck for 2 minutes on your turn? A reminder will pop up.</p>
+        <p className="mt-3 text-xs text-[#4a5374]">{turnMs > 0 ? `You have ${turnTime(turnMs)} for each turn. If the time runs out, the turn is lost.` : 'Stuck for 2 minutes on your turn? A reminder will pop up.'}</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)} data-howto-never /> Don&apos;t show again

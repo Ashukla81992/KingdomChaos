@@ -27,6 +27,7 @@ Set these on the Vercel project:
 | `DATABASE_URL` | Neon connection string |
 | `SESSION_SECRET` | Signs the `kc_session` cookie |
 | `CRON_SECRET` | Authorizes `/api/cron/cleanup` |
+| `STATS_KEY` | Optional: the key you type at `/stats` to see daily totals |
 | `GOOGLE_CLIENT_ID` | Optional: turns on "Continue with Google" |
 | `GOOGLE_CLIENT_SECRET` | Optional: the matching OAuth client secret |
 

@@ -1,16 +1,17 @@
 'use client';
 
-import { Check, Copy, Crown, Link2, LogOut, Play } from 'lucide-react';
+import { Check, Copy, Crown, Link2, LogOut, Play, UserX } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameScreen, type Presence } from '@/components/game/GameScreen';
 import { ChatBody } from '@/components/game/MatchChat';
 import { MenuShell } from '@/components/MenuShell';
+import { JoinRoom } from '@/components/JoinRoom';
 import { TimerChoice } from '@/components/TimerChoice';
 import { MapModeChoice } from '@/components/MapModeChoice';
-import type { MatchPace } from '@/engine';
-import { useOnlineRoom } from '@/lib/onlineClient';
+import { DEFAULT_PACE, type MatchPace } from '@/engine';
+import { leaveOnlineRoom, useOnlineRoom } from '@/lib/onlineClient';
 import { useVoice } from '@/lib/voice';
 import { recordMatch, savedPace, savePace } from '@/lib/storage';
 
@@ -18,7 +19,7 @@ export default function RoomPage() {
   const { code: raw } = useParams<{ code: string }>();
   const code = (raw ?? '').toUpperCase();
   const router = useRouter();
-  const { lobby, view, connection, error, send, start, endMatch, clockSkew, chat, sendChat, onSignals, sendSignal, pollFast, report } = useOnlineRoom(code);
+  const { lobby, view, connection, error, send, join, start, endMatch, refresh, clockSkew, chat, sendChat, onSignals, sendSignal, pollFast, report } = useOnlineRoom(code);
   const me = lobby?.youPlayerId ?? null;
   const seatKey = (lobby?.seats ?? []).map((s) => `${s.playerId}:${s.username}:${s.isAI ? 1 : 0}`).join('|');
   const others = useMemo(
@@ -43,18 +44,20 @@ export default function RoomPage() {
   );
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
-  const [timers, setTimers] = useState<MatchPace>('untimed');
+  const [timers, setTimers] = useState<MatchPace>(DEFAULT_PACE);
+  const roomPace = lobby?.pace;
   const [ending, setEnding] = useState(false);
 
   useEffect(() => {
+    // The host already picked a length when making the room.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTimers(savedPace());
-  }, []);
+    setTimers(roomPace ?? savedPace());
+  }, [roomPace]);
 
   const presence = useMemo(() => {
     const p: Record<string, Presence> = {};
     for (const m of lobby?.seats ?? []) {
-      p[m.playerId] = { connected: true, left: false, isHost: m.isHost };
+      p[m.playerId] = { connected: !m.away, left: m.left, isHost: m.isHost };
     }
     return p;
   }, [lobby]);
@@ -76,6 +79,18 @@ export default function RoomPage() {
   }, [view]);
 
   const exit = () => router.push('/');
+  /** Give the seat up for good, then go home. If the server cannot be reached, stay so the player can try again. */
+  const leave = async () => {
+    const r = await leaveOnlineRoom(code);
+    if (!r.ok && r.status !== 404 && r.status !== 410) return window.alert(r.error);
+    exit();
+  };
+  const remove = async (playerId: string) => {
+    setStartError(null);
+    const r = await leaveOnlineRoom(code, playerId);
+    if (!r.ok) setStartError(r.error);
+    await refresh();
+  };
 
   // A 404/410 means the room is really gone (not a network blip), so stop showing "Reconnecting…".
   if (error) {
@@ -85,8 +100,8 @@ export default function RoomPage() {
           <p role="alert" className="font-semibold">
             {lobby ? 'This room has closed, so the match cannot continue.' : error}
           </p>
-          <Link className="btn btn-primary" href={`/online?code=${code}`}>
-            Join room {code}
+          <Link className="btn btn-primary" href="/online">
+            Make or join another room
           </Link>
         </div>
       </MenuShell>
@@ -111,6 +126,7 @@ export default function RoomPage() {
       <GameScreen
         controller={{ view, send, mode: 'online', connection, presence, clockSkew, chat: lobby.youPlayerId ? chatController : undefined }}
         onExit={exit}
+        onForfeit={lobby.status === 'playing' && me && !lobby.seats.find((s) => s.isYou)?.left ? leave : undefined}
         hostEndMatch={
           isHost && lobby.status === 'playing'
             ? {
@@ -132,6 +148,18 @@ export default function RoomPage() {
           secondary: { label: 'Leave to menu', onClick: exit },
         }}
       />
+    );
+  }
+
+  if (!me) {
+    const host = lobby.seats.find((s) => s.isHost)?.username ?? 'The host';
+    return (
+      <MenuShell title={`Room ${lobby.code}`}>
+        <JoinRoom code={lobby.code} host={host} full={lobby.seats.length >= lobby.seatCount} join={join} />
+        <p className="mt-3 text-center text-sm text-[#4a5374]">
+          In the room: {lobby.seats.map((s) => s.username).join(', ')} ({lobby.seats.length} of {lobby.seatCount})
+        </p>
+      </MenuShell>
     );
   }
 
@@ -184,15 +212,21 @@ export default function RoomPage() {
           <ul className="space-y-2" aria-label="Players in lobby">
             {lobby.seats.map((p) => (
               <li key={p.playerId} className="flex items-center gap-3 rounded-2xl bg-white/80 px-3 py-2">
-                <span className="h-3 w-3 rounded-full bg-[#2fd17a]" aria-hidden="true" />
+                <span className={`h-3 w-3 rounded-full ${p.away ? 'bg-[#c9ced8]' : 'bg-[#2fd17a]'}`} aria-hidden="true" />
                 <span className="font-display flex-1 truncate font-semibold">
                   {p.username} {p.isYou && <span className="text-sm text-[#4a5374]">(you)</span>}
                   {p.isAI && <span className="text-sm text-[#4a5374]"> · AI</span>}
+                  {p.away && <span className="text-sm text-[#8c2a10]"> · away</span>}
                 </span>
                 {p.isHost && (
                   <span className="flex items-center gap-1 rounded-full bg-[#fff1b8] px-2 py-0.5 text-xs font-bold text-[#6b4a00]">
                     <Crown size={13} aria-hidden="true" /> Host
                   </span>
+                )}
+                {isHost && !p.isYou && (
+                  <button className="btn btn-ghost icon-btn" onClick={() => void remove(p.playerId)} aria-label={`Remove ${p.username}`}>
+                    <UserX size={16} aria-hidden="true" />
+                  </button>
                 )}
               </li>
             ))}
@@ -204,7 +238,7 @@ export default function RoomPage() {
           </ul>
           {isHost && (
             <div className="mt-4">
-              <TimerChoice value={timers} onChange={setTimers} />
+              <TimerChoice value={timers} onChange={setTimers} online />
             </div>
           )}
           <div className="mt-4">
@@ -218,7 +252,7 @@ export default function RoomPage() {
             ) : (
               <p className="flex-1 self-center text-sm text-[#4a5374]">Waiting for the host to start…</p>
             )}
-            <button className="btn btn-ghost" onClick={exit}>
+            <button className="btn btn-ghost" onClick={() => void leave()}>
               <LogOut size={18} aria-hidden="true" /> Leave
             </button>
           </div>
