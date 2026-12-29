@@ -41,6 +41,15 @@ export const savePace = (p: MatchPace) => {
   } catch {}
 };
 
+const WRATH_KEY = 'kc:wrath';
+/** The Dragon's Wrath switch for new matches: on until the player turns it off. */
+export const savedWrath = () => typeof window === 'undefined' || window.localStorage.getItem(WRATH_KEY) !== 'off';
+export const saveWrath = (on: boolean) => {
+  try {
+    window.localStorage.setItem(WRATH_KEY, on ? 'on' : 'off');
+  } catch {}
+};
+
 const NAME_KEY = 'kc:name';
 export const savedName = () => (typeof window === 'undefined' ? '' : window.localStorage.getItem(NAME_KEY) ?? '');
 export const saveName = (n: string) => {

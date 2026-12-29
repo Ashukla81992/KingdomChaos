@@ -268,6 +268,10 @@ export interface PlayerState {
   lost?: CharacterKind[];
   /** Left the match, or lost every piece. Takes no more turns and cannot win. */
   out?: boolean;
+  /** Revenge: the rival piece that captured this kingdom last, and the last of the kingdom's own turns (`stats.turns`) it can be avenged on. */
+  grudge?: { characterId: string; until: number } | null;
+  /** The furthest this kingdom has been behind the leader, in banked gems (for the moment of the match). */
+  behind?: number;
 }
 
 export type CardCategory = 'map' | 'power' | 'special';
@@ -444,7 +448,14 @@ export type GameEvent =
   | { type: 'enteredFinal'; characterId: string }
   /** [A1] A piece entered the Crown Temple; `count` is how many of that kingdom are in. */
   | { type: 'finished'; characterId: string; playerId: string; count: number }
-  | { type: 'defeated'; characterId: string; by: string; cause: 'cut' | 'fire' }
+  | { type: 'defeated'; characterId: string; by: string; cause: 'cut' | 'fire' | 'wrath' }
+  /** Captured the very piece that captured this kingdom a few turns ago. `card`: a card was drawn for it (false: full hand or empty deck). */
+  | { type: 'revenge'; playerId: string; characterId: string; targetId: string; card: boolean }
+  /** The dragon woke: every kingdom secretly marks a rival piece and hides one of its own. */
+  | { type: 'wrathOpened'; round: number }
+  /** A kingdom has chosen. What it chose stays secret until the reveal. */
+  | { type: 'wrathChosen'; playerId: string }
+  | { type: 'wrathStruck'; result: WrathResult }
   | { type: 'shieldUsed'; characterId: string }
   /** A temporary ward ended: `expired` after its last opposing movement, `consumed` when it absorbed an attack. */
   | { type: 'protectionEnded'; characterId: string; ward: 'shield' | 'immune' | 'guarded'; reason: 'expired' | 'consumed' }
@@ -540,6 +551,58 @@ export type GameEvent =
   | { type: 'playerOut'; playerId: string; reason: 'left' | 'pieces' }
   | { type: 'gameOver'; winners: string[] };
 
+/** One kingdom's secret choice during the Dragon's Wrath. */
+export interface WrathChoice {
+  /** The rival piece it wants burned (null when no rival piece is in the open). */
+  mark: string | null;
+  /** Its own piece it hides (null when none is in the open). */
+  hide: string | null;
+}
+
+/** The Dragon's Wrath while everyone is choosing. */
+export interface WrathState {
+  round: number;
+  /** The dragon strikes now at the latest (null: it waits for everyone, on a shared device). */
+  deadline: number | null;
+  choices: Record<string, WrathChoice>;
+}
+
+/** What one viewer may see of an open Wrath: who has chosen, and only their own choice. */
+export interface WrathView {
+  round: number;
+  deadline: number | null;
+  chosen: string[];
+  /** Still to choose before the dragon strikes. */
+  waiting: string[];
+  mine: WrathChoice | null;
+}
+
+/** The reveal. Kept in the state (not only as an event) so a client that polls late still shows it. */
+export interface WrathResult {
+  round: number;
+  at: number;
+  choices: Record<string, WrathChoice>;
+  /** `burned`: the most-marked piece went home. `hidden`: its owner had hidden it. `tie` / `none`: nobody burned. */
+  outcome: 'burned' | 'hidden' | 'tie' | 'none';
+  targetId: string | null;
+  /** Where the target stood. */
+  node: string | null;
+  /** Marks on the target (or on each tied piece). */
+  marks: number;
+  dropped: GemKind[];
+}
+
+/** The best thing that happened in the match so far (the engine keeps only the highest score). */
+export interface MatchMoment {
+  kind: 'lastGemStop' | 'comeback' | 'wrathBurn' | 'charge' | 'revenge' | 'wrathHide' | 'gemSteal' | 'tame' | 'slay' | 'cut' | 'winningGem';
+  score: number;
+  /** Who gets the credit. */
+  playerId: string;
+  turn: number;
+  title: string;
+  text: string;
+}
+
 export interface GameState {
   boardId: string;
   config: GameConfig;
@@ -594,6 +657,12 @@ export interface GameState {
   battle?: BattleState | null;
   /** [Prototype] Dungeon rewards already claimed, per reward id: the kingdoms (player ids) that claimed it. */
   rewardsClaimed?: Record<string, string[]>;
+  /** The Dragon's Wrath, while everyone is choosing. No other action is possible until it strikes. */
+  wrath?: WrathState | null;
+  /** The last Wrath's reveal. */
+  wrathResult?: WrathResult | null;
+  /** The best moment of the match so far. */
+  moment?: MatchMoment | null;
 }
 
 /** [Prototype] The monster's announced next move. */
@@ -633,6 +702,8 @@ export type GameAction =
   /** Off-turn: the recipient answers. `cardId` picks which copy to hand over for a card request. */
   | { type: 'respondTrade'; offerId: string; accept: boolean; cardId?: string }
   | { type: 'cancelTrade'; offerId: string }
+  /** Off-turn, only while the Dragon's Wrath is open: mark a rival piece and hide one of your own. */
+  | { type: 'wrath'; mark: string | null; hide: string | null }
   | { type: 'skipMove' }
   | { type: 'skipAdventure' }
   | { type: 'enterDungeon'; characterId: string }
@@ -697,6 +768,10 @@ export interface PlayerView {
   eventSeq?: number;
   battle?: BattleState | null;
   rewardsClaimed?: Record<string, string[]>;
+  wrath?: WrathView | null;
+  wrathResult?: WrathResult | null;
+  /** Only sent once the match is over. */
+  moment?: MatchMoment | null;
 }
 
 /** The parts of state shared by GameState and PlayerView (what rule queries need). */

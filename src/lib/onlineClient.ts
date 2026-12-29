@@ -51,7 +51,7 @@ export async function logoutAccount() {
   return api<{ ok: true }>('/api/auth/logout', { method: 'POST', body: '{}' });
 }
 
-export async function createOnlineRoom(opts: { seatCount?: number; pace?: MatchPace; fillAi?: boolean } = {}) {
+export async function createOnlineRoom(opts: { seatCount?: number; pace?: MatchPace; wrath?: boolean; fillAi?: boolean } = {}) {
   return api<RoomGetResponse>('/api/rooms', { method: 'POST', body: JSON.stringify(opts) });
 }
 
@@ -84,8 +84,8 @@ export async function sendChatMessage(code: string, text: string) {
   return api<{ message: ChatMessage }>(`/api/rooms/${encodeURIComponent(code)}/chat`, { method: 'POST', body: JSON.stringify({ text }) });
 }
 
-export async function startOnlineRoom(code: string, pace?: MatchPace) {
-  return api<RoomGetResponse>(`/api/rooms/${encodeURIComponent(code)}/start`, { method: 'POST', body: JSON.stringify({ pace }) });
+export async function startOnlineRoom(code: string, pace?: MatchPace, wrath?: boolean) {
+  return api<RoomGetResponse>(`/api/rooms/${encodeURIComponent(code)}/start`, { method: 'POST', body: JSON.stringify({ pace, wrath }) });
 }
 
 export async function endOnlineRoom(code: string) {
@@ -229,8 +229,8 @@ export function useOnlineRoom(code: string) {
   }, [applyPayload, code]);
 
   const start = useCallback(
-    async (pace?: MatchPace) => {
-      const r = await startOnlineRoom(code, pace);
+    async (pace?: MatchPace, wrath?: boolean) => {
+      const r = await startOnlineRoom(code, pace, wrath);
       if (!r.ok) return r;
       applyPayload(r.data);
       return r;

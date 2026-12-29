@@ -120,15 +120,10 @@ export function noMoveReason(s: QueryState, playerId: string): string {
  * around the dragon's rider, `dragonFireRange` typical steps in radius, on the same map. The Witch's immunity is a permanent
  * trait; Shield, Immunity and Royal Guard are timed wards and say how long they last.
  */
-export function dragonFireBlock(s: BoardState, playerId: string, targetId: string): string | null {
-  const comp = companionOf(s, playerId);
-  if (!comp) return 'You need a dragon companion to breathe fire.';
-  const c = s.characters[targetId];
-  if (!c) return 'There is no such piece.';
-  if (c.owner === playerId) return 'Dragon Fire only targets rival pieces.';
+/** Why dragon fire can never hurt this piece where it stands now, whoever breathes it (null: it can burn). */
+export function fireproof(s: Pick<BoardState, 'boardId' | 'characters' | 'players' | 'config'>, c: Character): string | null {
   if (c.finished) return 'That piece is safe inside the Crown Temple.';
-  const { nodes } = getBoard(s.boardId);
-  const n = nodes[c.node];
+  const n = getBoard(s.boardId).nodes[c.node];
   if (c.kind === 'witch') return PERMANENT_TRAITS.witchFireImmune;
   const ward = wardReason(s, c);
   if (ward) return `Protected by ${ward}.`;
@@ -136,6 +131,17 @@ export function dragonFireBlock(s: BoardState, playerId: string, targetId: strin
   if (n.lane === 'temple') return 'The Crown Temple is out of bounds for Dragon Fire.';
   // The dragon's fire reaches onto the Royal Paths: they are safe from captures, not from dragons.
   if (n.safe && n.lane !== 'final') return `${n.name} is a safe space: no attacks there.`;
+  return null;
+}
+
+export function dragonFireBlock(s: BoardState, playerId: string, targetId: string): string | null {
+  const comp = companionOf(s, playerId);
+  if (!comp) return 'You need a dragon companion to breathe fire.';
+  const c = s.characters[targetId];
+  if (!c) return 'There is no such piece.';
+  if (c.owner === playerId) return 'Dragon Fire only targets rival pieces.';
+  const never = fireproof(s, c);
+  if (never) return never;
   if (mapOf(s.boardId, c.node) !== mapOf(s.boardId, comp.node)) return 'That piece is on the other map.';
   // The fire reaches in a circle around the dragon, as the dragon flies: roads and their bends do not matter.
   const d = flyingSteps(s.boardId, comp.node, c.node);

@@ -44,6 +44,14 @@ export interface GameConfig {
   awayTurnMs?: number;
   /** Quick match: the first kingdom to bank every required gem kind wins, without going to the temple. */
   gemsWin?: boolean;
+  /** Dragon's Wrath: the dragon wakes after every this many full rounds. 0 or absent turns it off. */
+  wrathEveryRounds?: number;
+  /** Fewest kingdoms still in the match for the dragon to wake (with two there is only one rival to mark). */
+  wrathMinPlayers?: number;
+  /** Time everyone has to choose. 0: wait for everyone (several players sharing one screen). */
+  wrathChoiceMs?: number;
+  /** Revenge: capturing the piece that captured you wins a card for this many of your own turns. 0 or absent turns it off. */
+  revengeTurns?: number;
   /** Physical-prototype style round limit. 0 disables it. */
   roundLimit: number;
   /** AI think time between actions. */
@@ -120,6 +128,21 @@ export const DEFAULT_DECK: Record<CardType, number> = {
   reveal_discovery: 2,
 };
 
+/** Quick matches: eight cards that are easy to learn, instead of eighteen. */
+export const QUICK_DECK: Record<CardType, number> = {
+  ...(Object.fromEntries(Object.keys(DEFAULT_DECK).map((t) => [t, 0])) as Record<CardType, number>),
+  dig_tunnel: 2,
+  landslide: 3,
+  repair: 3,
+  shield: 4,
+  magic_boots: 4,
+  swap: 3,
+  slow_down: 3,
+  rescue: 3,
+};
+/** How many different cards a deck holds. */
+export const cardKinds = (deck: Record<CardType, number>) => Object.values(deck).filter((n) => n > 0).length;
+
 export const DEFAULT_CONFIG: GameConfig = {
   gemsRequired: 4,
   cutsRequired: 1,
@@ -168,6 +191,10 @@ export const DEFAULT_CONFIG: GameConfig = {
   monsterAttackRange: 1,
   crystalBoost: 2,
   spikeTreasure: 4,
+  wrathEveryRounds: 0,
+  wrathMinPlayers: 3,
+  wrathChoiceMs: 15_000,
+  revengeTurns: 3,
 };
 
 /** Round limit used by the physical prototype (and offered digitally). */
@@ -194,8 +221,20 @@ export const onlineTurnMs = (pace: MatchPace) => (pace === 'quick' ? QUICK_TURN_
 /** Config overrides for a chosen match length. */
 export function paceConfig(pace: MatchPace): Partial<GameConfig> {
   if (pace === 'clock') return {};
-  if (pace === 'quick') return { matchDurationMs: QUICK_MATCH_MS, turnDurationMs: 0, roundLimit: 0, gemsWin: true };
+  if (pace === 'quick') return { matchDurationMs: QUICK_MATCH_MS, turnDurationMs: 0, roundLimit: 0, gemsWin: true, deck: QUICK_DECK };
   return { matchDurationMs: 0, turnDurationMs: 0, roundLimit: pace === 'rounds' ? PHYSICAL_ROUNDS : 0 };
+}
+
+/** The dragon wakes after every third round. */
+export const WRATH_EVERY_ROUNDS = 3;
+/** On top of the choice time: a moment for the news to reach every player's screen. */
+export const WRATH_LEAD_MS = 2_000;
+/** How long the reveal is shown before the next turn's clock starts and computer players move. */
+export const WRATH_REVEAL_MS = 5_000;
+
+/** The Dragon's Wrath switch. `sharedScreen`: players choose one after another, so there is no countdown. */
+export function wrathConfig(on: boolean, sharedScreen = false): Partial<GameConfig> {
+  return { wrathEveryRounds: on ? WRATH_EVERY_ROUNDS : 0, wrathChoiceMs: sharedScreen ? 0 : DEFAULT_CONFIG.wrathChoiceMs };
 }
 
 /** Online matches: whatever the length, a turn has a time limit so an absent player cannot freeze the others. */

@@ -37,6 +37,8 @@ import {
   type Ctx,
 } from './rules';
 import { isAway } from './victory';
+import { noteMoments } from './moments';
+import { chooseWrath, leaveWrath, openWrath, strike } from './wrath';
 import { randomInt, shuffle } from './rng';
 import {
   CHARACTER_KINDS,
@@ -228,6 +230,8 @@ function startTurn(ctx: Ctx, playerId: string, newRound: boolean) {
     return;
   }
   s.stats[playerId].turns++;
+  const me = playerOf(s, playerId);
+  if (me.grudge && s.stats[playerId].turns > me.grudge.until) me.grudge = null;
   // Shields, Immunity and Royal Guard no longer end when their owner's turn starts: they count down
   // opposing movement actions instead (see protection.ts and `afterMovement`).
   if (s.dragon.releasedBy === playerId) s.dragon.releasedBy = null;
@@ -263,9 +267,12 @@ function finishTurn(ctx: Ctx, missed = false) {
     if (next === 0) newRound = true;
   } while (s.players[next].out && s.players[next].id !== prev);
   // The dungeon's monsters act once per round.
-  if (newRound) monsterPhase(ctx, s.turn.round);
+  const round = s.turn.round;
+  if (newRound) monsterPhase(ctx, round);
   if (s.status !== 'playing') return;
   startTurn(ctx, s.players[next].id, newRound);
+  // Every few rounds the dragon wakes before the new round's first turn.
+  if (newRound) openWrath(ctx, round);
 }
 
 /**
@@ -315,6 +322,15 @@ export function applyAction(state: GameState, envelope: ActionEnvelope, now: num
   if (envelope.version !== undefined && envelope.version !== state.version) return fail('That action is out of date — the board changed. Try again.');
   const { playerId, action } = envelope;
   if (!state.players.some((p) => p.id === playerId)) return fail('You are not part of this match.');
+  if (action.type === 'wrath') {
+    const s = structuredClone(state);
+    const ctx: Ctx = { state: s, events: [], now };
+    const error = chooseWrath(ctx, playerId, action);
+    if (error) return fail(error);
+    playerOf(s, playerId).missedInRow = 0;
+    return done(s, ctx);
+  }
+  if (state.wrath) return fail('The dragon is awake! Everyone chooses first.');
   const offTurn = (OFF_TURN_ACTIONS as string[]).includes(action.type);
   if (state.turn.playerId !== playerId && !offTurn) return fail('It is not your turn.');
 
@@ -617,10 +633,11 @@ export function applyAction(state: GameState, envelope: ActionEnvelope, now: num
       return fail('Unknown action.');
   }
   autoAdvance(ctx);
-  return done(s, ctx);
+  return done(s, ctx, state.turn.number);
 }
 
-function done(s: GameState, ctx: Ctx): ActionResult {
+function done(s: GameState, ctx: Ctx, turn = s.turn.number): ActionResult {
+  noteMoments(ctx, turn);
   s.version++;
   s.lastEvents = ctx.events;
   if (ctx.events.length) s.eventSeq = (s.eventSeq ?? 0) + 1;
@@ -648,6 +665,7 @@ export function forfeit(state: GameState, playerId: string, now: number): Action
     s.turn.extra = null;
     finishTurn(ctx);
   }
+  leaveWrath(ctx, playerId);
   return done(s, ctx);
 }
 
@@ -681,6 +699,7 @@ function missTurn(state: GameState, now: number): ActionResult {
  */
 export function forceTimeout(state: GameState, now: number): ActionResult {
   if (state.status !== 'playing') return fail('The match is over.');
+  if (state.wrath) return fail('The dragon is awake! Everyone chooses first.');
   if (state.config.timeoutSkips && !state.players.find((p) => p.id === state.turn.playerId)?.isAI) return missTurn(state, now);
   const s = structuredClone(state);
   const ctx: Ctx = { state: s, events: [], now };
@@ -731,6 +750,13 @@ export function tick(state: GameState, now: number): ActionResult | null {
     const ctx: Ctx = { state: s, events: [], now };
     log(ctx, 'Time is up!', 'system');
     finishGame(ctx, 'timer');
+    return done(s, ctx);
+  }
+  if (state.wrath) {
+    if (state.wrath.deadline === null || now < state.wrath.deadline) return null;
+    const s = structuredClone(state);
+    const ctx: Ctx = { state: s, events: [], now };
+    strike(ctx);
     return done(s, ctx);
   }
   if (state.turn.deadline !== null && now >= state.turn.deadline) return forceTimeout(state, now);

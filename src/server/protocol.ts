@@ -17,6 +17,8 @@ export interface RoomLobbyView {
   maxPlayers: number;
   seatCount: number;
   pace: MatchPace;
+  /** The Dragon's Wrath is switched on (it wakes only with three or four kingdoms). */
+  wrath: boolean;
   seats: Array<{
     playerId: string;
     username: string;
@@ -133,6 +135,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('respondTrade'), offerId: id, accept: z.boolean(), cardId: id.optional() }),
   z.object({ type: z.literal('cancelTrade'), offerId: id }),
+  z.object({ type: z.literal('wrath'), mark: id.nullable(), hide: id.nullable() }),
   z.object({ type: z.literal('skipMove') }),
   z.object({ type: z.literal('skipAdventure') }),
   z.object({ type: z.literal('enterDungeon'), characterId: id }),

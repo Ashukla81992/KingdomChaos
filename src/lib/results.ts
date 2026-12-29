@@ -1,4 +1,4 @@
-import type { PlayerState, PlayerView } from '@/engine';
+import type { MatchMoment, PlayerState, PlayerView } from '@/engine';
 import { seatTheme } from './seats';
 
 /** One line of the end-of-match standings. */
@@ -91,14 +91,21 @@ export function placeTag(s: Standing, total: number): string {
   return `${ordinal(s.place)} place`;
 }
 
+/** The best thing that happened in the match, or null when nothing stood out (or the match is still on). */
+export function bestMoment(view: Pick<PlayerView, 'result' | 'moment'>): MatchMoment | null {
+  return view.result ? (view.moment ?? null) : null;
+}
+
 /** Plain-text results for the clipboard or a share sheet without image support. */
-export function shareText(view: Pick<PlayerView, 'players' | 'result' | 'stats' | 'viewerId'>, url?: string): string {
+export function shareText(view: Pick<PlayerView, 'players' | 'result' | 'stats' | 'viewerId' | 'moment'>, url?: string): string {
   const rows = standings(view);
   const medal = (s: Standing) => (s.winner ? '👑' : s.place === 2 ? '🥈' : s.place === 3 ? '🥉' : '▫️');
   const lines = [
     `Kingdom Chaos: ${headline(view, false)}`,
     ...rows.map((s) => `${medal(s)} ${ordinal(s.place)} ${s.player.name} (${seatTheme(s.player.seat).kingdom}) · ${s.gems}/4 gems${s.captures ? ` · ${s.captures} capture${s.captures === 1 ? '' : 's'}` : ''}`),
   ];
+  const moment = bestMoment(view);
+  if (moment) lines.push('', `⚡ Moment of the match, turn ${moment.turn}: ${moment.text}`);
   if (url) lines.push('', `Play: ${url}`);
   return lines.join('\n');
 }

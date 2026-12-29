@@ -1,11 +1,14 @@
 import * as ai from '../engine/ai';
 import {
   applyAction,
+  aiWrath,
   chooseAiAction,
+  WRATH_REVEAL_MS,
   createGame,
   forceTimeout,
   tick,
   toPlayerView,
+  wrathWaiting,
   type CreateGameOptions,
   type GameAction,
   type GameEvent,
@@ -84,6 +87,12 @@ export class GameRunner {
     return !!this.state.players.find((p) => p.id === pid)?.isAI;
   }
 
+  /** The next computer move: after its think time, and never while the dragon's reveal is on screen. */
+  private aiReadyAt() {
+    const s = this.state;
+    return Math.max(this.lastProgressAt + s.config.aiActionDelayMs, s.wrathResult ? s.wrathResult.at + WRATH_REVEAL_MS : 0);
+  }
+
   private isAway(pid: string) {
     return !this.isAI(pid) && this.opts.isConnected ? !this.opts.isConnected(pid) : false;
   }
@@ -103,17 +112,34 @@ export class GameRunner {
     return false;
   }
 
+  /** Computer players choose at once, but the dragon still waits for the human players. */
+  private chooseAiWrath(): boolean {
+    const s = this.state;
+    const pid = s.wrath && wrathWaiting(s).find((id) => this.isAI(id));
+    const action = pid ? aiWrath(toPlayerView(s, pid), this.opts.aiRandom) : null;
+    if (!pid || !action) return false;
+    const r = applyAction(s, { playerId: pid, action }, this.now());
+    if (r.ok) this.commit(r.state, r.events);
+    return r.ok;
+  }
+
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (this.disposed || this.state.status !== 'playing') return;
+    if (this.chooseAiWrath()) return;
+    if (this.state.wrath) {
+      const ends = [this.state.wrath.deadline, this.state.endsAt].filter((t): t is number => t !== null);
+      if (ends.length) this.timer = setTimeout(() => this.wake(), Math.max(0, Math.min(...ends) - this.now()));
+      return;
+    }
     if (this.respondAiTrades()) return;
     const s = this.state;
     const actor = s.turn.playerId;
     const wakeups: number[] = [];
     if (s.endsAt !== null) wakeups.push(s.endsAt);
     if (s.turn.deadline !== null) wakeups.push(s.turn.deadline);
-    if (this.isAI(actor)) wakeups.push(this.lastProgressAt + s.config.aiActionDelayMs);
+    if (this.isAI(actor)) wakeups.push(this.aiReadyAt());
     else if (this.isAway(actor)) wakeups.push(this.lastProgressAt + s.config.disconnectedTurnMs);
     // Also wake soon if an AI has a pending trade offer.
     if ((s.trades ?? []).some((t) => this.isAI(t.to))) wakeups.push(this.lastProgressAt + s.config.aiActionDelayMs);
@@ -128,10 +154,11 @@ export class GameRunner {
     const now = this.now();
     const timed = tick(this.state, now);
     if (timed?.ok) return this.commit(timed.state, timed.events);
+    if (this.state.wrath) return this.schedule();
     if (this.respondAiTrades()) return;
     const s = this.state;
     const actor = s.turn.playerId;
-    if (this.isAI(actor) && now >= this.lastProgressAt + s.config.aiActionDelayMs) {
+    if (this.isAI(actor) && now >= this.aiReadyAt()) {
       const action = chooseAiAction(toPlayerView(s, actor), this.opts.aiRandom);
       const r = action ? applyAction(s, { playerId: actor, action }, now) : null;
       if (r?.ok) return this.commit(r.state, r.events);

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import * as ai from '../engine/ai';
 import {
+  aiWrath,
   applyAction,
   chooseAiAction,
   createGame,
@@ -12,6 +13,9 @@ import {
   ROOM_CONFIG,
   tick,
   toPlayerView,
+  wrathConfig,
+  wrathRevealing,
+  wrathWaiting,
   type GameAction,
   type GameState,
   type MatchPace,
@@ -80,6 +84,7 @@ function lobbyView(room: RoomRecord, accountId: string | null, now = Date.now())
     maxPlayers: ROOM_CONFIG.maxPlayers,
     seatCount: room.seatCount,
     pace: room.pace,
+    wrath: room.wrath !== false,
     seats: room.seats.map((s) => ({
       playerId: s.playerId,
       username: s.username,
@@ -118,6 +123,7 @@ export async function createRoom(opts: {
   username: string;
   seatCount?: number;
   pace?: MatchPace;
+  wrath?: boolean;
   fillAi?: boolean;
 }): Promise<RoomRecord> {
   const store = getStore();
@@ -156,6 +162,7 @@ export async function createRoom(opts: {
     seats,
     seatCount,
     pace,
+    wrath: opts.wrath !== false,
     activityAt: now,
     endedAt: null,
     expiresAt: defaultExpiresAt(now),
@@ -254,7 +261,7 @@ async function matchFinished(room: RoomRecord, store: Store, now: number) {
   await track('match_finished', now);
 }
 
-export async function startRoom(opts: { code: string; accountId: string; pace?: MatchPace }): Promise<{ ok: true; room: RoomRecord } | Fail> {
+export async function startRoom(opts: { code: string; accountId: string; pace?: MatchPace; wrath?: boolean }): Promise<{ ok: true; room: RoomRecord } | Fail> {
   const store = getStore();
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
     const room = await store.getRoom(opts.code);
@@ -264,18 +271,20 @@ export async function startRoom(opts: { code: string; accountId: string; pace?: 
     if (room.status !== 'lobby') return { ok: false, status: 409, error: 'The match has already started.' };
     if (room.seats.length < ROOM_CONFIG.minPlayers) return { ok: false, status: 400, error: `At least ${ROOM_CONFIG.minPlayers} players are needed.` };
     const pace = isMatchPace(opts.pace) ? opts.pace : room.pace;
+    const wrath = typeof opts.wrath === 'boolean' ? opts.wrath : room.wrath !== false;
     const now = Date.now();
     const state = createGame({
       players: room.seats.map((s) => ({ id: s.playerId, name: s.username, isAI: s.isAI || undefined })),
       seed: randomInt(2 ** 31),
       now,
-      config: onlineConfig(pace),
+      config: { ...onlineConfig(pace), ...wrathConfig(wrath) },
     });
     // The room and its match share one version, which only ever goes up.
     state.version = room.version + 1;
     const saved = await store.updateRoom(room.code, room.version, {
       state,
       pace,
+      wrath,
       version: state.version,
       status: 'playing',
       activityAt: now,
@@ -309,6 +318,17 @@ export async function progressRoom(room: RoomRecord, store: Store = getStore(), 
       continue;
     }
 
+    // The dragon is awake: computer players choose, then everybody waits for the rest (or the deadline above).
+    if (state.wrath) {
+      const waiting = wrathWaiting(state).find((id) => room.seats.find((x) => x.playerId === id)?.isAI);
+      const action = waiting ? aiWrath(toPlayerView(state, waiting)) : null;
+      const r = waiting && action ? applyAction(state, { playerId: waiting, action }, now) : null;
+      if (!r?.ok) break;
+      state = r.state;
+      changed = true;
+      continue;
+    }
+
     // Off-turn AI trade responses
     if (state.trades?.length) {
       let traded = false;
@@ -330,7 +350,7 @@ export async function progressRoom(room: RoomRecord, store: Store = getStore(), 
 
     const actor = state.turn.playerId;
     const seat = room.seats.find((s) => s.playerId === actor);
-    if (seat?.isAI) {
+    if (seat?.isAI && !wrathRevealing(state, now)) {
       const action = chooseAiAction(toPlayerView(state, actor));
       const r = action ? applyAction(state, { playerId: actor, action }, now) : null;
       if (r?.ok) {

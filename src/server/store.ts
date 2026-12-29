@@ -33,6 +33,8 @@ export interface RoomRecord {
   seats: Seat[];
   seatCount: number;
   pace: MatchPace;
+  /** The Dragon's Wrath switch (rooms saved before it existed have none and count as on). */
+  wrath?: boolean;
   activityAt: number;
   endedAt: number | null;
   expiresAt: number;
@@ -445,7 +447,7 @@ export class PostgresStore implements Store {
         ${room.status},
         ${room.state ? this.sql.json(room.state as never) : null},
         ${room.version},
-        ${this.sql.json({ seats: room.seats, seatCount: room.seatCount, pace: room.pace } as never)},
+        ${this.sql.json({ seats: room.seats, seatCount: room.seatCount, pace: room.pace, wrath: room.wrath } as never)},
         ${new Date(room.activityAt)},
         ${room.endedAt ? new Date(room.endedAt) : null},
         ${new Date(room.expiresAt)},
@@ -472,7 +474,7 @@ export class PostgresStore implements Store {
         status = ${next.status},
         state = ${next.state ? this.sql.json(next.state as never) : null},
         version = ${next.version},
-        seats = ${this.sql.json({ seats: next.seats, seatCount: next.seatCount, pace: next.pace } as never)},
+        seats = ${this.sql.json({ seats: next.seats, seatCount: next.seatCount, pace: next.pace, wrath: next.wrath } as never)},
         activity_at = ${new Date(next.activityAt)},
         ended_at = ${next.endedAt ? new Date(next.endedAt) : null},
         expires_at = ${new Date(next.expiresAt)}
@@ -490,7 +492,7 @@ export class PostgresStore implements Store {
         status = ${room.status},
         state = ${room.state ? this.sql.json(room.state as never) : null},
         version = ${room.version},
-        seats = ${this.sql.json({ seats: room.seats, seatCount: room.seatCount, pace: room.pace } as never)},
+        seats = ${this.sql.json({ seats: room.seats, seatCount: room.seatCount, pace: room.pace, wrath: room.wrath } as never)},
         activity_at = ${new Date(room.activityAt)},
         ended_at = ${room.endedAt ? new Date(room.endedAt) : null},
         expires_at = ${new Date(room.expiresAt)}
@@ -672,7 +674,7 @@ interface PgRoom {
   status: RoomStatus;
   state: GameState | null;
   version: number;
-  seats: { seats: Seat[]; seatCount: number; pace: MatchPace };
+  seats: { seats: Seat[]; seatCount: number; pace: MatchPace; wrath?: boolean };
   activity_at: Date;
   ended_at: Date | null;
   expires_at: Date;
@@ -691,6 +693,7 @@ function fromPg(row: PgRoom): RoomRecord {
     seats: meta.seats ?? [],
     seatCount: meta.seatCount ?? (meta.seats?.length || 2),
     pace: meta.pace ?? 'untimed',
+    wrath: meta.wrath,
     activityAt: row.activity_at.getTime(),
     endedAt: row.ended_at ? row.ended_at.getTime() : null,
     expiresAt: row.expires_at.getTime(),

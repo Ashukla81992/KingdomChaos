@@ -13,4 +13,6 @@ export * from './dungeon';
 export * from './protection';
 export * from './battle';
 export * from './view';
+export * from './wrath';
+export * from './lastGem';
 export * from './ai';
