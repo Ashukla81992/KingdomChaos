@@ -28,7 +28,10 @@ export type SoundName =
   | 'dragonFire'
   | 'fireMiss'
   | 'strike'
-  | 'guard';
+  | 'guard'
+  | 'alarm'
+  | 'dragonRoar'
+  | 'revenge';
 
 let ctx: AudioContext | null = null;
 let blocked = false;
@@ -136,7 +139,36 @@ const VOICES: Record<SoundName, Voice[]> = {
   fireMiss: [N(0, 0.18, 'bandpass', 600, 300), T(220, 0.05, 0.12, 'square', 120)],
   strike: [N(0, 0.06, 'highpass', 2500), T(320, 0.02, 0.1, 'square', 180)],
   guard: [T(700, 0, 0.15, 'triangle', 500), N(0, 0.05, 'bandpass', 3000)],
+  alarm: [T(622, 0, 0.16, 'square'), T(466, 0.18, 0.16, 'square'), T(622, 0.36, 0.16, 'square'), T(466, 0.54, 0.24, 'square')],
+  dragonRoar: [T(95, 0, 1.1, 'sawtooth', 45), T(143, 0.05, 0.9, 'sawtooth', 60), N(0, 1.1, 'lowpass', 900, 160, 1.8)],
+  revenge: [T(196, 0, 0.12, 'sawtooth'), T(392, 0.12, 0.12, 'triangle'), T(587, 0.24, 0.12, 'triangle'), T(784, 0.36, 0.3, 'triangle')],
 };
+
+/** One bar of the "somebody is about to win" music: a racing heartbeat under a rising minor line. */
+const TENSION_BAR: Voice[] = [
+  ...[0, 0.6, 1.2, 1.8].flatMap((t) => [T(62, t, 0.14, 'sine', 40), T(62, t + 0.18, 0.12, 'sine', 40)]),
+  ...[220, 262, 311, 330].map((f, i) => T(f, i * 0.6, 0.5, 'triangle')),
+  ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => N(i * 0.3, 0.03, 'highpass', 6000, undefined, 0.35)),
+];
+const TENSION_BAR_MS = 2400;
+
+/** Loop the tension music until the returned function is called. Silent whenever audio is blocked. */
+export function startTension(volume: number): () => void {
+  if (volume <= 0) return () => undefined;
+  const bar = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const a = audio();
+    if (!a) return;
+    try {
+      for (const voice of TENSION_BAR) voice(a, volume * 0.13);
+    } catch {
+      /* a blocked or closed context: skip this bar */
+    }
+  };
+  bar();
+  const id = setInterval(bar, TENSION_BAR_MS);
+  return () => clearInterval(id);
+}
 
 export function playSound(name: SoundName, volume: number) {
   if (volume <= 0) return;

@@ -16,7 +16,8 @@ import {
   registerAccount,
   type AccountInfo,
 } from '@/lib/onlineClient';
-import { savedName, savedPace, saveName, savePace } from '@/lib/storage';
+import { savedName, savedPace, saveName, savePace, savedWrath, saveWrath } from '@/lib/storage';
+import { WrathChoice } from '@/components/WrathChoice';
 import { TimerChoice } from '@/components/TimerChoice';
 
 function GoogleMark() {
@@ -40,6 +41,7 @@ function OnlineForms() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [seatCount, setSeatCount] = useState(2);
+  const [wrath, setWrath] = useState(true);
   const [pace, setPace] = useState<MatchPace>(DEFAULT_PACE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,6 +52,7 @@ function OnlineForms() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCode((params.get('code') ?? '').toUpperCase());
     setPace(savedPace());
+    setWrath(savedWrath());
     setGuestName(savedName());
     if (params.get('mode') === 'login') setAuthMode('login');
     const authError = params.get('authError');
@@ -92,7 +95,8 @@ function OnlineForms() {
     setError(null);
     setBusy('create');
     savePace(pace);
-    const r = await createOnlineRoom({ seatCount, pace });
+    saveWrath(wrath);
+    const r = await createOnlineRoom({ seatCount, pace, wrath });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     router.push(`/room/${r.data.lobby.code}`);
@@ -197,6 +201,7 @@ function OnlineForms() {
             </div>
           </fieldset>
           <TimerChoice value={pace} onChange={setPace} online />
+          <WrathChoice value={wrath} onChange={setWrath} players={seatCount} />
           <button className="btn btn-primary w-full" onClick={create} disabled={!!busy}>
             <Plus size={20} aria-hidden="true" /> {busy === 'create' ? 'Creating…' : 'Create room'}
           </button>

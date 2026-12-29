@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_CONFIG, LOST_PIECE_RETURN_TURNS, MATCH_PACES, ONLINE_MISSES_PER_PIECE, PHYSICAL_ROUNDS, QUICK_MATCH_MS, onlineTurnMs, type MatchPace } from '@/engine';
+import { cardKinds, DEFAULT_CONFIG, LOST_PIECE_RETURN_TURNS, MATCH_PACES, ONLINE_MISSES_PER_PIECE, PHYSICAL_ROUNDS, QUICK_DECK, QUICK_MATCH_MS, onlineTurnMs, type MatchPace } from '@/engine';
 
 const minutes = (ms: number) => ms / 60_000;
 export const turnTime = (ms: number) => (ms % 60_000 ? `${ms / 1000} seconds` : `${ms / 60_000} minutes`);
@@ -8,7 +8,7 @@ const LABEL: Record<MatchPace, string> = { quick: 'Quick', rounds: `${PHYSICAL_R
 const text = (pace: MatchPace, online: boolean): string => {
   switch (pace) {
     case 'quick':
-      return `First to bank all four gems wins. Ends after ${minutes(QUICK_MATCH_MS)} minutes at the latest: then most gems wins.`;
+      return `First to bank all four gems wins. Ends after ${minutes(QUICK_MATCH_MS)} minutes at the latest: then most gems wins. Uses ${cardKinds(QUICK_DECK)} easy cards instead of ${cardKinds(DEFAULT_CONFIG.deck)}.`;
     case 'rounds':
       return `After round ${PHYSICAL_ROUNDS}, most gems wins, then a cut, then shared.`;
     case 'clock':

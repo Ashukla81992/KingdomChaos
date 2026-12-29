@@ -125,6 +125,10 @@ export interface GameBoardProps {
   fireTarget?: string | null;
   /** Dragon Fire's reach, drawn as a circle around the dragon while the viewer aims it. */
   fireCircle?: { node: string; radius: number } | null;
+  /** Last gem alarm: the way home of every piece that wins by getting there, glowing in its colour. */
+  alarms?: { characterId: string; path: string[]; seat: number }[];
+  /** The rival piece this player can take revenge on. */
+  revengeOn?: string | null;
   /** Spaces where one of the viewer's pieces can take an Adventure action right now (landmarks glow green). */
   actionNodes?: Set<string>;
   /** Landmark look: small icons with names on hover (default), framed icons, or framed icons with names. */
@@ -1226,6 +1230,23 @@ export function GameBoard(props: GameBoardProps) {
 
           {overlays}
 
+          {/* Last gem alarm: the way home of a piece that is about to win. */}
+          {(props.alarms ?? []).map((a) => (
+            <g key={`alarm-${a.characterId}`} pointerEvents="none" data-alarm-path={a.characterId}>
+              {a.path.slice(1).map((n, i) => {
+                const prev = a.path[i];
+                if (nodes[prev].map !== map || nodes[n].map !== map) return null;
+                const pts = toPoints(routeBetween(adj, nodes, prev, n).pts);
+                return (
+                  <g key={n}>
+                    <polyline points={pts} fill="none" stroke={seatTheme(a.seat).color} strokeWidth={26} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} className={reduced ? undefined : 'kc-glow'} />
+                    <polyline points={pts} fill="none" stroke="#fff6c2" strokeWidth={5} strokeLinecap="round" strokeDasharray="4 10" className={reduced ? undefined : 'kc-flow'} />
+                  </g>
+                );
+              })}
+            </g>
+          ))}
+
           {/* Previewed route and every reachable end. */}
           {planTheme && plan && (
             <g pointerEvents="none" data-preview-route>
@@ -1377,6 +1398,15 @@ export function GameBoard(props: GameBoardProps) {
                       </g>
                     );
                   })()}
+                  {props.revengeOn === c.id && (
+                    <g transform="translate(0 -58)" data-revenge-mark>
+                      <title>This piece captured one of yours. Capture it to win a card.</title>
+                      <rect x={-22} y={-8} width={44} height={14} rx={7} fill="#7a1fa2" stroke="#fff" strokeWidth={1.4} />
+                      <text y={2.4} textAnchor="middle" fontSize={8} fontWeight={900} fill="#fff">
+                        REVENGE
+                      </text>
+                    </g>
+                  )}
                   {companion && <image href="/art/dragon.png" x={6} y={-24} width={16} height={15} />}
                 </g>
               </g>

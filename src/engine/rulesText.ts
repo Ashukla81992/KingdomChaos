@@ -1,4 +1,4 @@
-import { AWAY_AFTER_MISSES, AWAY_TURN_MS, DEFAULT_CONFIG as C, LOST_PIECE_RETURN_TURNS, ONLINE_MISSES_PER_PIECE, ONLINE_TURN_MS, QUICK_MATCH_MS, QUICK_TURN_MS } from './config';
+import { cardKinds, QUICK_DECK, WRATH_EVERY_ROUNDS, AWAY_AFTER_MISSES, AWAY_TURN_MS, DEFAULT_CONFIG as C, LOST_PIECE_RETURN_TURNS, ONLINE_MISSES_PER_PIECE, ONLINE_TURN_MS, QUICK_MATCH_MS, QUICK_TURN_MS } from './config';
 import { HAZARD_ROLL_MAX } from './crownLayout';
 import type { CardCategory, CardType, CharacterKind, NodeType } from './types';
 
@@ -422,6 +422,22 @@ export const RULE_SECTIONS: RuleSection[] = [
       'Inner routes (Temple, Lakeside, Camp and Glade, River Crossings, East Ruins, Sapphire Falls) trade speed for map-card risk and trap stones.',
       'King and Witch capture by landing on an eligible opponent. The Queen passes opponents and must end on a space with no other piece. The Knight charges: it moves through any pieces and captures every eligible rival it passes or lands on.',
       'A wild or guarding dragon blocks its space for most pieces; the Witch may pass a wild dragon. You stay out of an opponent’s castle or Royal Path.',
+    ],
+  },
+  {
+    id: 'moments',
+    title: 'Dragon’s Wrath, revenge and the last gem',
+    paragraphs: [
+      `Dragon’s Wrath (${C.wrathMinPlayers} or 4 players, can be switched off when you set up the match): after every ${WRATH_EVERY_ROUNDS} full rounds the dragon wakes and the match pauses. At the same time, everyone secretly marks one rival piece and hides one of their own. Then every choice is revealed.`,
+    ],
+    bullets: [
+      'The piece with the most marks burns: it goes home to its castle and drops its gems where it stood. If its owner hid it, nothing happens. If the marks are tied, nobody burns.',
+      'Only pieces in the open can be marked or hidden. Castles, safe spaces, the temple, protected pieces and the Witch are safe, exactly as with Dragon Fire.',
+      'A lone piece in the open cannot hide. With two or more out, you may hide one.',
+      `You have ${(C.wrathChoiceMs ?? 0) / 1000} seconds to choose. If you do not, you mark nobody and hide nothing. On a shared device there is no countdown.`,
+      `Revenge: when a rival piece captures yours, it wears a REVENGE mark for your next ${C.revengeTurns} turns. Capture that piece in time and you win a card.`,
+      'Last gem alarm (quick matches): when a piece carries every gem its kingdom still needs, everyone is warned and its way home glows. Stop it before it reaches its gate!',
+      `Quick matches use ${cardKinds(QUICK_DECK)} kinds of card: ${(Object.keys(QUICK_DECK) as CardType[]).filter((t) => QUICK_DECK[t] > 0).map((t) => CARD_INFO[t].name).join(', ')}.`,
     ],
   },
   {
