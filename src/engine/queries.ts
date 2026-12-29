@@ -304,7 +304,7 @@ export function objectiveText(s: QueryState, playerId: string): string {
   const p = playerOf(s, playerId);
   const cuts = s.stats[playerId]?.cuts ?? 0;
   const finished = finishersOf(s, playerId);
-  const need = finishersNeeded(s, playerId);
+  const need = finishersNeeded(s);
   if (finished >= need) return 'Victory — your kingdom holds the Crown Temple.';
   if (royalPathOpen(s, playerId)) {
     const needCut = cuts < s.config.cutsRequired;

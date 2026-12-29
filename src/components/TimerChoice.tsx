@@ -1,8 +1,9 @@
 'use client';
 
-import { DEFAULT_CONFIG, MATCH_PACES, ONLINE_MISSES_PER_PIECE, ONLINE_TURN_MS, PHYSICAL_ROUNDS, QUICK_MATCH_MS, type MatchPace } from '@/engine';
+import { DEFAULT_CONFIG, LOST_PIECE_RETURN_TURNS, MATCH_PACES, ONLINE_MISSES_PER_PIECE, PHYSICAL_ROUNDS, QUICK_MATCH_MS, onlineTurnMs, type MatchPace } from '@/engine';
 
 const minutes = (ms: number) => ms / 60_000;
+export const turnTime = (ms: number) => (ms % 60_000 ? `${ms / 1000} seconds` : `${ms / 60_000} minutes`);
 const LABEL: Record<MatchPace, string> = { quick: 'Quick', rounds: `${PHYSICAL_ROUNDS} rounds`, clock: 'Timed', untimed: 'Full match' };
 const text = (pace: MatchPace, online: boolean): string => {
   switch (pace) {
@@ -32,7 +33,7 @@ export function TimerChoice({ value, onChange, online = false }: { value: MatchP
       <p className="mt-1.5 text-sm text-[#4a5374]">{text(value, online)}</p>
       {online && (
         <p className="mt-1 text-sm text-[#4a5374]">
-          Each turn has {minutes(ONLINE_TURN_MS)} minutes. A turn that runs out is lost, and every {ONLINE_MISSES_PER_PIECE} lost turns cost that player one piece.
+          Each turn has {turnTime(onlineTurnMs(value))}. A turn that runs out is lost, and every {ONLINE_MISSES_PER_PIECE} lost turns cost that player a piece until they play {LOST_PIECE_RETURN_TURNS} turns in a row.
         </p>
       )}
     </fieldset>

@@ -37,7 +37,7 @@ export function KingdomProgress({ view, me, focusId, compact }: Props) {
         const cuts = view.stats[p.id]?.cuts ?? 0;
         const need = view.config.cutsRequired ?? 1;
         const done = finishedCount(view, p.id);
-        const win = finishersNeeded(view, p.id);
+        const win = finishersNeeded(view);
         const mine = p.id === me;
         return (
           <div key={p.id} className={`rounded-2xl px-2.5 py-2 ${mine ? 'bg-[#fff7e0]' : 'bg-[#f6efdf]/70'}`} data-progress-player={p.id}>

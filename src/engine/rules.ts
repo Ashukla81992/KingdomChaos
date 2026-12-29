@@ -5,6 +5,7 @@ import { arrivalPreview, dragonSpaceRule, resolveArrival, type ArrivalPreview } 
 import { edgeOpen, nodeName } from './graph';
 import { randomInt, shuffle } from './rng';
 import {
+  type CharacterKind,
   GEM_KINDS,
   type BoardState,
   type CardCategory,
@@ -825,8 +826,8 @@ export function enterTemple(ctx: Ctx, ch: Character, discardCardId?: string | nu
   bankAtHome(ctx, ch, discardCardId);
   const count = finishersOf(s, ch.owner);
   ctx.events.push({ type: 'finished', characterId: ch.id, playerId: ch.owner, count });
-  log(ctx, `${charLabel(s, ch.id)} enters the Crown Temple! (${count}/${finishersNeeded(s, ch.owner)})`, 'system', ch.owner);
-  if (count >= finishersNeeded(s, ch.owner)) return finishGame(ctx, 'temple', [ch.owner]);
+  log(ctx, `${charLabel(s, ch.id)} enters the Crown Temple! (${count}/${finishersNeeded(s)})`, 'system', ch.owner);
+  if (count >= finishersNeeded(s)) return finishGame(ctx, 'temple', [ch.owner]);
   // The temple's reward: one extra card (the bonus roll is granted by the move).
   if (drawCard(ctx, ch.owner, { discardCardId }) === 'drawn') log(ctx, `${playerName(s, ch.owner)} takes a card from the temple's treasury.`, 'good', ch.owner);
 }
@@ -857,7 +858,12 @@ export function checkGemsWin(ctx: Ctx) {
   finishGame(ctx, 'gems', [(done.find((p) => p.id === s.turn.playerId) ?? done[0]).id]);
 }
 
-/** Take a piece off the board for good. Its gems fall where it stood and a dragon companion runs wild. */
+/** A fresh piece on its castle. */
+export function newCharacter(owner: Pick<PlayerState, 'id' | 'castle'>, kind: CharacterKind): Character {
+  return { id: `${owner.id}-${kind}`, owner: owner.id, kind, node: owner.castle, plates: [], lap: 0, carrying: [], shield: false, immune: false, beatMonster: false, finished: false, guarded: false };
+}
+
+/** Take a piece off the board. Its gems fall where it stood and a dragon companion runs wild. */
 function removePiece(ctx: Ctx, ch: Character) {
   const s = ctx.state;
   dropGems(ctx, ch);
@@ -871,18 +877,38 @@ function removePiece(ctx: Ctx, ch: Character) {
 /** Missed too many turns: the kingdom loses its piece that has come furthest. Pieces already in the temple are safe. */
 export function losePiece(ctx: Ctx, playerId: string) {
   const s = ctx.state;
+  const p = playerOf(s, playerId);
   const { nodes } = getBoard(s.boardId);
   const worth = (c: Character) => (nodes[c.node].lane === 'final' ? 100 : 0) + c.plates.length * 10 + c.carrying.length * 5 + (nodes[c.node].type === 'castle' ? 0 : 1);
-  const ch = Object.values(s.characters)
-    .filter((c) => c.owner === playerId && !c.finished)
+  const ch = Object.values(s.characters).filter((c) => c.owner === playerId && !c.finished)
     .sort((a, b) => worth(b) - worth(a))[0];
-  if (!ch) return;
-  const name = charLabel(s, ch.id);
-  ctx.events.push({ type: 'pieceLost', playerId, kind: ch.kind, node: ch.node });
-  removePiece(ctx, ch);
-  log(ctx, `${name} is lost for the rest of the match: too many missed turns.`, 'bad', playerId);
-  if (!Object.values(s.characters).some((c) => c.owner === playerId)) putOut(ctx, playerId, 'pieces');
-  else if (finishersOf(s, playerId) >= finishersNeeded(s, playerId)) finishGame(ctx, 'temple', [playerId]);
+  if (ch) {
+    const name = charLabel(s, ch.id);
+    ctx.events.push({ type: 'pieceLost', playerId, kind: ch.kind, node: ch.node });
+    removePiece(ctx, ch);
+    p.lost = [...(p.lost ?? []), ch.kind];
+    const back = s.config.lostPieceReturnTurns ?? 0;
+    log(ctx, `${name} is lost: too many missed turns.${back > 0 ? ` It comes back after ${back} turns played in a row.` : ''}`, 'bad', playerId);
+  }
+  // Out only when nothing is left on the board, or nothing was left to take (all the rest are in the temple).
+  if (!ch || !Object.values(s.characters).some((c) => c.owner === playerId)) putOut(ctx, playerId, 'pieces');
+}
+
+/** A turn was taken in time. Enough of them in a row bring the piece lost first back to its castle, starting over. */
+export function turnTaken(ctx: Ctx, playerId: string) {
+  const s = ctx.state;
+  const p = playerOf(s, playerId);
+  const need = s.config.lostPieceReturnTurns ?? 0;
+  if (need <= 0 || p.out || !p.lost?.length) return;
+  p.playedInRow = (p.playedInRow ?? 0) + 1;
+  if (p.playedInRow < need) return;
+  p.playedInRow = 0;
+  const [kind, ...rest] = p.lost;
+  p.lost = rest;
+  const ch = newCharacter(p, kind);
+  s.characters[ch.id] = ch;
+  ctx.events.push({ type: 'pieceReturned', playerId, kind, node: ch.node });
+  log(ctx, `${charLabel(s, ch.id)} is back at the castle after ${need} turns played in a row.`, 'good', playerId);
 }
 
 /** Take a kingdom out of the match. The last kingdom standing wins; with only computer players left, nobody does. */

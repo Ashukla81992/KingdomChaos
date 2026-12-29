@@ -22,6 +22,8 @@ import {
   finishGame,
   isCompanion,
   losePiece,
+  newCharacter,
+  turnTaken,
   putOut,
   log,
   newGem,
@@ -34,6 +36,7 @@ import {
   walk,
   type Ctx,
 } from './rules';
+import { isAway } from './victory';
 import { randomInt, shuffle } from './rng';
 import {
   CHARACTER_KINDS,
@@ -123,8 +126,8 @@ export function createGame(opts: CreateGameOptions): GameState {
   const characters: Record<string, Character> = {};
   for (const p of players) {
     for (const kind of CHARACTER_KINDS) {
-      const id = `${p.id}-${kind}`;
-      characters[id] = { id, owner: p.id, kind, node: p.castle, plates: [], lap: 0, carrying: [], shield: false, immune: false, beatMonster: false, finished: false, guarded: false };
+      const ch = newCharacter(p, kind);
+      characters[ch.id] = ch;
     }
   }
 
@@ -199,6 +202,9 @@ function startTurn(ctx: Ctx, playerId: string, newRound: boolean) {
   const s = ctx.state;
   const number = s.turn.number + 1;
   const round = newRound ? s.turn.round + 1 : s.turn.round;
+  // Nobody waits long for a player who has gone: their turns are short until they act again.
+  const full = s.config.turnDurationMs;
+  const turnMs = full > 0 && isAway(s, playerId) ? Math.min(full, s.config.awayTurnMs ?? full) : full;
   s.turn = {
     playerId,
     number,
@@ -214,7 +220,7 @@ function startTurn(ctx: Ctx, playerId: string, newRound: boolean) {
     moved: [],
     diplomacyUsed: false,
     startedAt: ctx.now,
-    deadline: s.config.turnDurationMs > 0 ? ctx.now + s.config.turnDurationMs : null,
+    deadline: turnMs > 0 ? ctx.now + turnMs : null,
   };
   if (s.config.roundLimit > 0 && s.turn.round > s.config.roundLimit) {
     log(ctx, `Round ${s.config.roundLimit} is complete.`, 'system');
@@ -234,7 +240,7 @@ function startTurn(ctx: Ctx, playerId: string, newRound: boolean) {
 }
 
 /** End the turn, or grant a same-turn bonus roll when one is pending. */
-function finishTurn(ctx: Ctx) {
+function finishTurn(ctx: Ctx, missed = false) {
   const s = ctx.state;
   if (s.status !== 'playing') return;
   if (s.battle) applyBattle(ctx, s.battle.playerId, 'retreat');
@@ -247,6 +253,7 @@ function finishTurn(ctx: Ctx) {
     return;
   }
   const prev = s.turn.playerId;
+  if (!missed) turnTaken(ctx, prev);
   expireTrades(ctx, prev);
   // The next kingdom still in the match. Passing the last seat ends a full round (bonus rolls never reach here).
   let next = s.players.findIndex((p) => p.id === prev);
@@ -320,6 +327,12 @@ export function applyAction(state: GameState, envelope: ActionEnvelope, now: num
     const c = id ? s.characters[id] : undefined;
     return c && c.owner === playerId ? c : null;
   };
+  // Doing anything shows the player is back, and gives this turn its full time again.
+  const actor = playerOf(s, playerId);
+  if (actor.missedInRow) {
+    if (t.playerId === playerId && t.deadline !== null && isAway(s, playerId)) t.deadline = Math.max(t.deadline, t.startedAt + cfg.turnDurationMs);
+    actor.missedInRow = 0;
+  }
   const adventure = () => {
     t.adventureDone = true;
     t.acted = true;
@@ -647,16 +660,18 @@ function missTurn(state: GameState, now: number): ActionResult {
   if (s.battle) applyBattle(ctx, s.battle.playerId, 'retreat');
   // Somebody who already moved only forgot to press End turn: that is not a missed turn.
   const played = s.turn.moveDone || s.turn.moved.length > 0;
+  if (!played) p.playedInRow = 0;
   if (played) log(ctx, `${p.name} ran out of time, so the turn ends.`, 'system', p.id);
   else {
     p.missed = (p.missed ?? 0) + 1;
+    p.missedInRow = (p.missedInRow ?? 0) + 1;
     const limit = s.config.missesPerLostPiece ?? 0;
     ctx.events.push({ type: 'turnMissed', playerId: p.id, missed: p.missed, limit });
     log(ctx, `${p.name} ran out of time and loses the turn (${p.missed} missed${limit ? `; every ${limit} cost a piece` : ''}).`, 'bad', p.id);
     if (limit > 0 && p.missed % limit === 0) losePiece(ctx, p.id);
   }
   s.turn.extra = null;
-  finishTurn(ctx);
+  finishTurn(ctx, !played);
   return done(s, ctx);
 }
 

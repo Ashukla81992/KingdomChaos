@@ -209,8 +209,8 @@ export function explainEvents(view: PlayerView, events: GameEvent[] = view.lastE
         cards.push({
           kind: 'finished',
           title: 'Piece finished!',
-          why: `${piece(view, e.characterId)} entered the Crown Temple (${e.count} of ${finishersNeeded(view, e.playerId)})`,
-          now: e.count >= finishersNeeded(view, e.playerId) ? 'That kingdom wins the match.' : 'Get the rest of the house into the temple.',
+          why: `${piece(view, e.characterId)} entered the Crown Temple (${e.count} of ${finishersNeeded(view)})`,
+          now: e.count >= finishersNeeded(view) ? 'That kingdom wins the match.' : 'Get the rest of the house into the temple.',
           tone: 'gold',
         });
         break;
@@ -231,8 +231,17 @@ export function explainEvents(view: PlayerView, events: GameEvent[] = view.lastE
           kind: 'pieceLost',
           title: `${me === e.playerId ? 'You lose your' : `${who(view, e.playerId)} loses their`} ${CHARACTER_INFO[e.kind].name}`,
           why: 'Too many missed turns',
-          now: 'That piece is gone for the rest of the match. Any gems it carried lie where it stood.',
+          now: `${(view.config.lostPieceReturnTurns ?? 0) > 0 ? `It comes back to the castle after ${view.config.lostPieceReturnTurns} turns played in a row.` : 'It is gone for the rest of the match.'} Any gems it carried lie where it stood.`,
           tone: 'bad',
+        });
+        break;
+      case 'pieceReturned':
+        cards.push({
+          kind: 'pieceReturned',
+          title: `${me === e.playerId ? 'Your' : `${who(view, e.playerId)}'s`} ${CHARACTER_INFO[e.kind].name} is back`,
+          why: 'Enough turns played in a row',
+          now: 'It starts again from the castle, with its plates to collect.',
+          tone: 'good',
         });
         break;
       case 'playerOut':

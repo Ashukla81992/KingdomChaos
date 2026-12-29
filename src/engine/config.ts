@@ -37,6 +37,11 @@ export interface GameConfig {
   timeoutSkips?: boolean;
   /** Every this many missed turns (a total over the match, not in a row) costs the kingdom one piece. 0 or absent turns it off. */
   missesPerLostPiece?: number;
+  /** A lost piece comes back to its castle, starting over, once its player takes this many turns in a row. */
+  lostPieceReturnTurns?: number;
+  /** After this many misses in a row the player counts as away: turns last `awayTurnMs` until they act. 0 or absent turns it off. */
+  awayAfterMisses?: number;
+  awayTurnMs?: number;
   /** Quick match: the first kingdom to bank every required gem kind wins, without going to the temple. */
   gemsWin?: boolean;
   /** Physical-prototype style round limit. 0 disables it. */
@@ -177,7 +182,14 @@ export const isMatchPace = (v: unknown): v is MatchPace => (MATCH_PACES as reado
 export const QUICK_MATCH_MS = 20 * 60_000;
 /** Online: how long each player has for a turn, and how many missed turns cost a piece. */
 export const ONLINE_TURN_MS = 2 * 60_000;
+export const QUICK_TURN_MS = 45_000;
 export const ONLINE_MISSES_PER_PIECE = 5;
+/** Online: turns in a row that bring a lost piece back. */
+export const LOST_PIECE_RETURN_TURNS = 3;
+/** Online: misses in a row that make a player "away", and how long an away player's turn lasts. */
+export const AWAY_AFTER_MISSES = 2;
+export const AWAY_TURN_MS = 15_000;
+export const onlineTurnMs = (pace: MatchPace) => (pace === 'quick' ? QUICK_TURN_MS : ONLINE_TURN_MS);
 
 /** Config overrides for a chosen match length. */
 export function paceConfig(pace: MatchPace): Partial<GameConfig> {
@@ -188,7 +200,15 @@ export function paceConfig(pace: MatchPace): Partial<GameConfig> {
 
 /** Online matches: whatever the length, a turn has a time limit so an absent player cannot freeze the others. */
 export function onlineConfig(pace: MatchPace): Partial<GameConfig> {
-  return { ...paceConfig(pace), turnDurationMs: ONLINE_TURN_MS, timeoutSkips: true, missesPerLostPiece: ONLINE_MISSES_PER_PIECE };
+  return {
+    ...paceConfig(pace),
+    turnDurationMs: onlineTurnMs(pace),
+    timeoutSkips: true,
+    missesPerLostPiece: ONLINE_MISSES_PER_PIECE,
+    lostPieceReturnTurns: LOST_PIECE_RETURN_TURNS,
+    awayAfterMisses: AWAY_AFTER_MISSES,
+    awayTurnMs: AWAY_TURN_MS,
+  };
 }
 
 export const ROOM_CONFIG = {

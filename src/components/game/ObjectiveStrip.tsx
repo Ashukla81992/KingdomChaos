@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Crown, Lock, RotateCw, Swords } from 'lucide-react';
-import { aGem, finalUnlocked, type GemKind, type PlayerView } from '@/engine';
+import { aGem, CHARACTER_INFO, finalUnlocked, isAway, type GemKind, type PlayerView } from '@/engine';
 import { seatTheme } from '@/lib/seats';
 import { EmblemBadge } from '../art/art';
 import { GEM_KINDS, GEM_NAMES, GemIcon } from '../art/gems';
@@ -42,6 +42,7 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
   const states = you ? gemStates(view, you.id) : null;
   const cut = !!you && (view.stats[you.id]?.cuts ?? 0) >= view.config.cutsRequired;
   const limit = view.config.missesPerLostPiece ?? 0;
+  const turnsLeft = (view.config.lostPieceReturnTurns ?? 0) - (you?.playedInRow ?? 0);
   const lap = you ? bestLap(view, you.id) : 0;
   return (
     <div className="flex flex-col gap-1.5 px-2 pb-1.5 sm:px-4" data-objectives>
@@ -80,6 +81,16 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
                 Missed turns {missedNow(you.missed, limit)}/{limit}
               </span>
             )}
+            {isAway(view, you.id) && !you.out && (
+              <span className="rounded-full bg-[#ffe0d6] px-2 py-0.5 text-xs font-extrabold text-[#8c2a10]" data-short-turns>
+                You were away: roll to get your full time back
+              </span>
+            )}
+            {!!you.lost?.length && !you.out && (
+              <span className="rounded-full bg-[#fff1b8] px-2 py-0.5 text-xs font-extrabold text-[#6b4a00]" data-lost={you.lost.join(',')} title="Take your turns in time to bring this piece back to your castle">
+                {CHARACTER_INFO[you.lost[0]].name} back in {turnsLeft} {turnsLeft === 1 ? 'turn' : 'turns'}
+              </span>
+            )}
             {!view.config.gemsWin && <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${open ? 'bg-[#ffcf33] text-[#5a3d00]' : 'bg-[#1d2440] text-white'}`} data-final={open ? 'open' : 'locked'}>
               {open ? <Crown size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />} Royal Path {open ? 'OPEN' : 'LOCKED'}
             </span>}
@@ -91,7 +102,7 @@ export function ObjectiveStrip({ view, me, presence }: { view: PlayerView; me: s
             .map((p) => {
               const t = seatTheme(p.seat);
               const active = p.id === view.turn.playerId && playing;
-              const away = presence?.[p.id] && !presence[p.id].connected;
+              const away = isAway(view, p.id) || (presence?.[p.id] && !presence[p.id].connected);
               const st = gemStates(view, p.id);
               const pCut = (view.stats[p.id]?.cuts ?? 0) >= view.config.cutsRequired;
               const pOpen = finalUnlocked(view, p.id);

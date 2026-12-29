@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as guestPost } from '@/app/api/auth/guest/route';
 import { GET as statsGet } from '@/app/api/stats/route';
-import { verifyPassword } from '@/server/auth';
+import { POST as loginPost } from '@/app/api/auth/login/route';
+import { hashPassword, verifyPassword } from '@/server/auth';
 import { AWAY_AFTER_MS, createRoom, endRoom, getRoomForAccount, joinRoom, leaveRoom, resetSweepThrottle, startRoom } from '@/server/rooms';
-import { GUEST_PASS_HASH, MemoryStore, PostgresStore, setStore, type Store } from '@/server/store';
+import { getStore, GUEST_PASS_HASH, MemoryStore, PostgresStore, setStore, type Store } from '@/server/store';
 
 const url = process.env.TEST_DATABASE_URL;
 const stores: [string, () => Store][] = [['memory', () => new MemoryStore()]];
@@ -119,6 +120,17 @@ describe.each(stores)('room flow (%s)', (_name, make) => {
     expect((await look(code, here.id, now)).lobby.seats.find((s) => s.isYou)!.away).toBe(false);
   });
 
+  it('counts hits in a window, even at the same moment, and starts again after it', async () => {
+    const key = `k${tag}${n}`;
+    const now = Date.now();
+    const got = await Promise.all(Array.from({ length: 8 }, () => store.hit(key, 1000, now)));
+    expect([...got].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(await store.hit(key, 1000, now + 1000)).toBe(1);
+    await store.hit(key, 1000, now + 1001);
+    await store.clearHits(key);
+    expect(await store.hit(key, 1000, now + 1002)).toBe(1);
+  });
+
   it('refuses a second account whose name differs only in capitals', async () => {
     await store.createAccount(`Cap${tag}${n}`, 'x');
     await expect(store.createAccount(`cap${tag}${n}`, 'x')).rejects.toMatchObject({ code: 'USERNAME_TAKEN' });
@@ -150,5 +162,31 @@ describe('guests and counts', () => {
     process.env.STATS_KEY = 'secret';
     expect((await ask('wrong')).status).toBe(401);
     expect((await (await ask('secret')).json()).rows).toEqual([{ day: new Date().toISOString().slice(0, 10), name: 'guest_joined', count: 1 }]);
+  });
+});
+
+describe('sign-in limit', () => {
+  beforeEach(() => setStore(new MemoryStore()));
+  afterEach(() => setStore(null));
+  const signIn = (username: string, password: string, ip = '10.0.0.1') =>
+    loginPost(new Request('http://x/api/auth/login', { method: 'POST', headers: { 'x-real-ip': ip }, body: JSON.stringify({ username, password }) })).then((r) => r.status);
+
+  it('stops password guessing, even with the right password, but not other people', async () => {
+    await getStore().createAccount('Asha', hashPassword('secret1'));
+    await getStore().createAccount('Ravi', hashPassword('secret2'));
+    const burst = await Promise.all(Array.from({ length: 14 }, (_, i) => signIn(i % 2 ? 'asha' : 'Asha', `wrong${i}x`)));
+    expect(burst.filter((s) => s === 401)).toHaveLength(10);
+    expect(burst.filter((s) => s === 429)).toHaveLength(4);
+    expect(await signIn('Asha', 'secret1')).toBe(429);
+    expect(await signIn('Asha', 'secret1', '10.0.0.2')).toBe(200);
+    expect(await signIn('Ravi', 'secret2')).toBe(200);
+  });
+
+  it('forgets the wrong tries after a correct sign-in', async () => {
+    await getStore().createAccount('Asha', hashPassword('secret1'));
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 6; i++) expect(await signIn('Asha', 'wrong-one')).toBe(401);
+      expect(await signIn('Asha', 'secret1')).toBe(200);
+    }
   });
 });

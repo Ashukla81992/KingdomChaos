@@ -432,9 +432,15 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
         lines.push(`${who(e.playerId)} missed a turn.`);
         if (e.playerId === me) news.push({ title: 'TURN MISSED', sub: e.limit ? `${at} of ${e.limit}. ${at === e.limit - 1 ? 'Miss one more and you lose a piece!' : `At ${e.limit} you lose a piece.`}` : 'The turn timer ran out.', tone: 'bad' });
       } else if (e.type === 'pieceLost') {
+        const back = view.config.lostPieceReturnTurns ?? 0;
         fx.push({ id: ++fxId.current, node: e.node, text: `${CHARACTER_INFO[e.kind].name} lost`, tone: 'bad' });
         lines.push(`${who(e.playerId)} lost the ${CHARACTER_INFO[e.kind].name}.`);
-        news.push({ title: e.playerId === me ? `YOU LOST YOUR ${CHARACTER_INFO[e.kind].name.toUpperCase()}` : `${who(e.playerId)} lost a piece`, sub: 'Too many missed turns.', tone: 'bad' });
+        news.push({ title: e.playerId === me ? `YOU LOST YOUR ${CHARACTER_INFO[e.kind].name.toUpperCase()}` : `${who(e.playerId)} lost a piece`, sub: back > 0 ? `Too many missed turns. ${e.playerId === me ? `Play ${back} turns in a row to get it back.` : ''}` : 'Too many missed turns.', tone: 'bad' });
+      } else if (e.type === 'pieceReturned') {
+        const name = CHARACTER_INFO[e.kind].name;
+        fx.push({ id: ++fxId.current, node: e.node, text: `${name} is back`, tone: 'good' });
+        lines.push(`${who(e.playerId)} got the ${name} back.`);
+        if (e.playerId === me) news.push({ title: `YOUR ${name.toUpperCase()} IS BACK`, sub: 'It starts again from your castle.', tone: 'good' });
       } else if (e.type === 'playerOut') {
         lines.push(`${who(e.playerId)} ${e.reason === 'left' ? 'left the match' : 'ran out of pieces'}.`);
         if (e.playerId !== me) news.push({ title: `${who(e.playerId)} ${e.reason === 'left' ? 'left the match' : 'is out'}`, sub: 'Their pieces are off the board.', tone: 'bad' });
@@ -1294,7 +1300,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
               <EmblemBadge theme={theme} size={20} />
               <span>{!playing ? 'Match over' : myTurn ? 'Your turn' : `${current.name}'s turn`}</span>
               {turnLeft !== null && playing && (
-                <span className={`ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 tabular-nums normal-case ${turnLeft < 8000 ? 'bg-[#ffe0d6] text-[#a3300b]' : 'bg-white text-[#2c3558]'}`} aria-label={`Turn time left ${formatClock(turnLeft)}`} data-turn-clock>
+                <span className={`ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 tabular-nums normal-case ${turnLeft <= 15_000 ? 'bg-[#ffe0d6] text-[#a3300b]' : 'bg-white text-[#2c3558]'}`} aria-label={`Turn time left ${formatClock(turnLeft)}`} data-turn-clock>
                   <Hourglass size={12} aria-hidden="true" /> {formatClock(turnLeft)}
                 </span>
               )}
@@ -1699,7 +1705,7 @@ export function GameScreen({ controller, onExit, results, tutorial, hostEndMatch
       </div>
       <AnimateToast text={toast} />
       {finished && view.result && <ResultsOverlay view={view} primary={results?.primary} secondary={results?.secondary} />}
-      {mode !== 'tutorial' && <TurnHowTo matchKey={matchKey} starting={playing && view.turn.round <= 1} turnMinutes={mode === 'online' ? view.config.turnDurationMs / 60_000 : 0} />}
+      {mode !== 'tutorial' && <TurnHowTo matchKey={matchKey} starting={playing && view.turn.round <= 1} turnMs={mode === 'online' ? view.config.turnDurationMs : 0} />}
       <RulesPanel open={rulesOpen} onClose={() => setRulesOpen(false)} activeMatch={mode === 'tutorial' ? null : mode === 'online' ? 'online' : 'local'} onLeaveMatch={onExit} />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <Modal open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Rules & Guide">

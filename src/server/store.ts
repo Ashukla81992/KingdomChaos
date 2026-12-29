@@ -117,6 +117,9 @@ export interface Store {
 
   /** Add one to a day's counter. Only totals are kept: no account, room or device. */
   bump(name: string, day: string): Promise<void>;
+  /** Add to a counter that starts again `windowMs` after its first hit, and return the new total. */
+  hit(key: string, windowMs: number, now: number): Promise<number>;
+  clearHits(key: string): Promise<void>;
   /** Every counter from `sinceDay` (YYYY-MM-DD) on. */
   counts(sinceDay: string): Promise<DailyCount[]>;
 }
@@ -169,6 +172,7 @@ export class MemoryStore implements Store {
   private signalSeq = 0;
   reports: PlayerReport[] = [];
   daily = new Map<string, DailyCount>();
+  private hits = new Map<string, { count: number; resetAt: number }>();
 
   async createAccount(username: string, passHash: string): Promise<Account> {
     const key = username.toLowerCase();
@@ -314,6 +318,18 @@ export class MemoryStore implements Store {
     const row = this.daily.get(`${day}:${name}`) ?? { day, name, count: 0 };
     row.count++;
     this.daily.set(`${day}:${name}`, row);
+  }
+
+  async hit(key: string, windowMs: number, now: number) {
+    for (const [k, h] of this.hits) if (h.resetAt <= now) this.hits.delete(k);
+    const h = this.hits.get(key) ?? { count: 0, resetAt: now + windowMs };
+    h.count++;
+    this.hits.set(key, h);
+    return h.count;
+  }
+
+  async clearHits(key: string) {
+    this.hits.delete(key);
   }
 
   async counts(sinceDay: string) {
@@ -504,6 +520,27 @@ export class PostgresStore implements Store {
       INSERT INTO kc_daily (day, name, count) VALUES (${day}, ${name}, 1)
       ON CONFLICT (day, name) DO UPDATE SET count = kc_daily.count + 1
     `;
+  }
+
+  async hit(key: string, windowMs: number, now: number) {
+    await this.ensureSchema();
+    const at = new Date(now);
+    const resetAt = new Date(now + windowMs);
+    const [row] = await this.sql<{ count: number }[]>`
+      INSERT INTO kc_limits (key, count, reset_at) VALUES (${key}, 1, ${resetAt})
+      ON CONFLICT (key) DO UPDATE SET
+        count = CASE WHEN kc_limits.reset_at <= ${at} THEN 1 ELSE kc_limits.count + 1 END,
+        reset_at = CASE WHEN kc_limits.reset_at <= ${at} THEN ${resetAt} ELSE kc_limits.reset_at END
+      RETURNING count
+    `;
+    // A new counter is a good moment to drop the ones that have run out.
+    if (row.count === 1) await this.sql`DELETE FROM kc_limits WHERE reset_at <= ${at}`;
+    return row.count;
+  }
+
+  async clearHits(key: string) {
+    await this.ensureSchema();
+    await this.sql`DELETE FROM kc_limits WHERE key = ${key}`;
   }
 
   async counts(sinceDay: string) {
