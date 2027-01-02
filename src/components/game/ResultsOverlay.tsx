@@ -19,7 +19,7 @@ interface Btn {
 const FILE_NAME = 'kingdom-chaos-results.png';
 
 function siteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL ?? (typeof window !== 'undefined' ? window.location.origin : 'https://kingdom-chaos.vercel.app');
+  return process.env.NEXT_PUBLIC_SITE_URL ?? (typeof window !== 'undefined' ? window.location.origin : 'https://kingdom.shuklalabs.com');
 }
 
 function downloadBlob(blob: Blob) {

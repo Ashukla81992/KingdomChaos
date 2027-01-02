@@ -34,7 +34,7 @@ Set these on the Vercel project:
 ### Google sign-in (optional)
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), configure the OAuth consent screen (External, app name, support email), then create an **OAuth client ID** of type *Web application*.
-2. Add the authorized redirect URI `https://YOUR_DOMAIN/api/auth/google/callback` (for example `https://kingdom-chaos.vercel.app/api/auth/google/callback`).
+2. Add the authorized redirect URI `https://YOUR_DOMAIN/api/auth/google/callback` (for example `https://kingdom.shuklalabs.com/api/auth/google/callback`).
 3. Put the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Vercel and redeploy. The button appears only when both are set.
 
 A Google user gets an account with a username taken from their first name (a number is added if it is taken). They cannot sign in with a password.

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 /** Public address of the site. Set NEXT_PUBLIC_SITE_URL when the game moves to its own domain. */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom-chaos.vercel.app';
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kingdom.shuklalabs.com';
 export const SITE_NAME = 'Kingdom of Four Gems';
 
 /** Picture shown when a link is shared (made by scripts/make-share-images.ts). */
